@@ -1,6 +1,5 @@
 # Календарь звонков
 
-
 [![hexlet-check](https://github.com/MozgovoyAA/ai-for-developers-project-386/actions/workflows/hexlet-check.yml/badge.svg)](https://github.com/MozgovoyAA/ai-for-developers-project-386/actions)
 
 Разработайте совместно с ИИ сервис для бронирования календаря
@@ -32,6 +31,22 @@
 git clone https://github.com/MozgovoyAA/ai-for-developers-project-386.git
 cd ai-for-developers-project-386
 ```
+
+## Запуск для разработки
+
+Нужен [mise](https://mise.jdx.dev/). Версии инструментов берутся из `mise.toml`.
+
+```bash
+mise run install
+mise daemons start
+```
+
+- Бекенд: http://127.0.0.1:3000/health
+- Фронтенд: http://127.0.0.1:5173
+
+Остановить: `mise daemons stop`. Логи: `mise daemons logs backend` или `mise daemons logs frontend`.
+
+Все проверки: `mise run check`.
 
 ## Использование
 
