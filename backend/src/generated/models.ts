@@ -4,6 +4,29 @@
  * Calendar Calls API
  * OpenAPI spec version: 0.0.0
  */
+export interface Guest {
+  /**
+   * @minLength 1
+   * @maxLength 100
+   */
+  name: string
+  /** @maxLength 254 */
+  email: string
+}
+
+export interface Booking {
+  id: string
+  meetingTypeId: string
+  start: string
+  end: string
+  guest: Guest
+  createdAt: string
+}
+
+export interface BookingDataResponse {
+  data: Booking
+}
+
 export interface BookingWindow {
   /** @pattern ^\d{4}-\d{2}-\d{2}$ */
   startDate: string
@@ -20,6 +43,12 @@ export interface CalendarDay {
   /** @pattern ^\d{4}-\d{2}-\d{2}$ */
   date: string
   slots: Slot[]
+}
+
+export interface CreateBookingRequest {
+  meetingTypeId: string
+  start: string
+  guest: Guest
 }
 
 export interface CreateMeetingTypeRequest {
@@ -53,6 +82,10 @@ export const ErrorCode = {
   VALIDATION_ERROR: 'VALIDATION_ERROR',
   MEETING_TYPE_ALREADY_EXISTS: 'MEETING_TYPE_ALREADY_EXISTS',
   MEETING_TYPE_NOT_FOUND: 'MEETING_TYPE_NOT_FOUND',
+  SLOT_OUTSIDE_WINDOW: 'SLOT_OUTSIDE_WINDOW',
+  SLOT_OUTSIDE_WORKING_HOURS: 'SLOT_OUTSIDE_WORKING_HOURS',
+  SLOT_NOT_ON_GRID: 'SLOT_NOT_ON_GRID',
+  SLOT_IN_PAST: 'SLOT_IN_PAST',
 } as const
 
 export type ErrorResponseFields = { [key: string]: string }

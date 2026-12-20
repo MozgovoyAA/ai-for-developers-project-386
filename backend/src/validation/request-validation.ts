@@ -11,7 +11,17 @@ export const validationMessages = {
   invalidValue: 'Некорректное значение поля',
   meetingTypeAlreadyExists: 'Тип встречи с таким id уже существует',
   meetingTypeNotFound: 'Тип встречи не найден',
+  slotOutsideWindow: 'Время начала вне окна записи',
+  slotOutsideWorkingHours: 'Слот не помещается в рабочие часы',
+  slotNotOnGrid: 'Время начала не соответствует сетке слотов',
+  slotInPast: 'Нельзя записаться на прошедшее время',
 } as const
+
+export type FieldConstraint = {
+  path: string
+  isValid: (value: unknown) => boolean
+  message?: string
+}
 
 type ValidationIssue = {
   code: string
@@ -52,7 +62,7 @@ export function parseJsonBody(rawBody: string): ValidationOutcome<unknown> {
 export function validateRequestBody<T>(
   schema: ZodType<T>,
   value: unknown,
-  options: { trimFields?: readonly string[] } = {},
+  options: { trimFields?: readonly string[]; constraints?: readonly FieldConstraint[] } = {},
 ): ValidationOutcome<T> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     return {
@@ -63,13 +73,13 @@ export function validateRequestBody<T>(
 
   const preparedValue = prepareObject(value as Record<string, unknown>, options.trimFields)
   const result = schema.safeParse(preparedValue)
+  const issues = result.success ? [] : (result.error.issues as ValidationIssue[])
+  const fields = collectFields(issues, preparedValue, options.constraints)
 
-  if (result.success) {
-    return { ok: true, data: result.data }
-  }
-
-  const fields = mapIssues(result.error.issues as ValidationIssue[], preparedValue)
   if (Object.keys(fields).length === 0) {
+    if (result.success) {
+      return { ok: true, data: result.data }
+    }
     return {
       ok: false,
       error: createErrorResponse('VALIDATION_ERROR', validationMessages.validationError),
@@ -89,15 +99,35 @@ function prepareObject(value: Record<string, unknown>, trimFields?: readonly str
 
   const prepared = { ...value }
   for (const field of trimFields) {
-    const fieldValue = prepared[field]
-    if (typeof fieldValue === 'string') {
-      prepared[field] = fieldValue.trim()
-    }
+    trimAtPath(prepared, field.split('.'))
   }
   return prepared
 }
 
-function mapIssues(issues: ValidationIssue[], input: Record<string, unknown>) {
+function trimAtPath(target: Record<string, unknown>, path: readonly string[]) {
+  const [head, ...rest] = path
+  const value = target[head]
+  if (rest.length === 0) {
+    if (typeof value === 'string') {
+      target[head] = value.trim()
+    }
+    return
+  }
+
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return
+  }
+
+  const child = { ...(value as Record<string, unknown>) }
+  trimAtPath(child, rest)
+  target[head] = child
+}
+
+function collectFields(
+  issues: ValidationIssue[],
+  input: Record<string, unknown>,
+  constraints?: readonly FieldConstraint[],
+) {
   const fields = new Map<string, { priority: number; message: string }>()
 
   for (const issue of issues) {
@@ -114,6 +144,19 @@ function mapIssues(issues: ValidationIssue[], input: Record<string, unknown>) {
 
     if (!existing || priority < existing.priority) {
       fields.set(field, { priority, message })
+    }
+  }
+
+  for (const constraint of constraints ?? []) {
+    if (fields.has(constraint.path)) {
+      continue
+    }
+    const constraintValue = getValueAtPath(input, constraint.path.split('.'))
+    if (!constraint.isValid(constraintValue)) {
+      fields.set(constraint.path, {
+        priority: 2,
+        message: constraint.message ?? validationMessages.invalidFormat,
+      })
     }
   }
 

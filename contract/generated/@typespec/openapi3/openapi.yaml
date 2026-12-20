@@ -4,7 +4,39 @@ info:
   version: 0.0.0
 tags:
   - name: MeetingTypes
+  - name: Bookings
 paths:
+  /api/bookings:
+    post:
+      operationId: createBooking
+      parameters: []
+      responses:
+        '201':
+          description: The request has succeeded and a new resource has been created as a result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookingDataResponse'
+        '400':
+          description: The server could not understand the request due to invalid syntax.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Client error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      tags:
+        - Bookings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBookingRequest'
   /api/meeting-types:
     post:
       operationId: createMeetingType
@@ -80,6 +112,38 @@ paths:
         - MeetingTypes
 components:
   schemas:
+    Booking:
+      type: object
+      required:
+        - id
+        - meetingTypeId
+        - start
+        - end
+        - guest
+        - createdAt
+      properties:
+        id:
+          type: string
+        meetingTypeId:
+          type: string
+        start:
+          type: string
+          format: date-time
+        end:
+          type: string
+          format: date-time
+        guest:
+          $ref: '#/components/schemas/Guest'
+        createdAt:
+          type: string
+          format: date-time
+    BookingDataResponse:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          $ref: '#/components/schemas/Booking'
     BookingWindow:
       type: object
       required:
@@ -105,6 +169,20 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Slot'
+    CreateBookingRequest:
+      type: object
+      required:
+        - meetingTypeId
+        - start
+        - guest
+      properties:
+        meetingTypeId:
+          type: string
+        start:
+          type: string
+          format: date-time
+        guest:
+          $ref: '#/components/schemas/Guest'
     CreateMeetingTypeRequest:
       type: object
       required:
@@ -138,6 +216,10 @@ components:
         - VALIDATION_ERROR
         - MEETING_TYPE_ALREADY_EXISTS
         - MEETING_TYPE_NOT_FOUND
+        - SLOT_OUTSIDE_WINDOW
+        - SLOT_OUTSIDE_WORKING_HOURS
+        - SLOT_NOT_ON_GRID
+        - SLOT_IN_PAST
     ErrorResponse:
       type: object
       required:
@@ -152,6 +234,20 @@ components:
           type: object
           additionalProperties:
             type: string
+    Guest:
+      type: object
+      required:
+        - name
+        - email
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        email:
+          type: string
+          maxLength: 254
+          format: email
     MeetingType:
       type: object
       required:
