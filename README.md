@@ -48,6 +48,10 @@ mise daemons start
 
 Все проверки: `mise run check`.
 
+Генерация контрактной цепочки из TypeSpec: `mise run contract:generate`, проверка чистоты генерации: `mise run contract:check`. Браузерный E2E: `mise run test:e2e` (нужен установленный Chromium Playwright: `npx playwright install chromium`).
+
+Типы встреч и бронирования хранятся в памяти процесса бекенда: после перезапуска сервера данные сбрасываются.
+
 ## Использование
 
 <!-- Добавьте примеры запуска и запись asciinema — именно это смотрит работодатель -->
