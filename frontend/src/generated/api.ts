@@ -12,6 +12,7 @@ import type {
   MeetingTypeDataResponse,
   MeetingTypeListResponse,
   SlotsCalendarResponse,
+  UpcomingBookingListResponse,
 } from './models'
 
 const getHeaders = (
@@ -100,6 +101,35 @@ export const createBooking = async (
 
   const data: createBookingResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as createBookingResponse
+}
+
+export type listUpcomingBookingsResponse200 = {
+  data: UpcomingBookingListResponse
+  status: 200
+}
+
+export type listUpcomingBookingsResponseSuccess = listUpcomingBookingsResponse200 & {
+  headers: Headers
+}
+
+export type listUpcomingBookingsResponse = listUpcomingBookingsResponseSuccess
+
+export const getListUpcomingBookingsUrl = () => {
+  return `/api/bookings/upcoming`
+}
+
+export const listUpcomingBookings = async (
+  options?: RequestInit,
+): Promise<listUpcomingBookingsResponse> => {
+  const res = await fetch(getListUpcomingBookingsUrl(), {
+    ...options,
+    method: 'GET',
+  })
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text()
+
+  const data: listUpcomingBookingsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as listUpcomingBookingsResponse
 }
 
 export type createMeetingTypeResponse201 = {
