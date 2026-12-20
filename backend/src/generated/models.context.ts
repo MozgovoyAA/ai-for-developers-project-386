@@ -13,6 +13,7 @@ export type CreateBookingContext<E extends Env = any> = Context<
   '/api/bookings',
   { in: { json: CreateBookingRequest }; out: { json: CreateBookingRequest } }
 >
+export type ListUpcomingBookingsContext<E extends Env = any> = Context<E, '/api/bookings/upcoming'>
 export type CreateMeetingTypeContext<E extends Env = any> = Context<
   E,
   '/api/meeting-types',

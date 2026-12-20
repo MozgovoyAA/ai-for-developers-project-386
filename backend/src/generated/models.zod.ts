@@ -42,6 +42,63 @@ export const CreateBookingResponse = zod.object({
   }),
 })
 
+export const listUpcomingBookingsResponseDataItemMeetingTypeIdMin = 1
+export const listUpcomingBookingsResponseDataItemMeetingTypeIdMax = 64
+
+export const listUpcomingBookingsResponseDataItemMeetingTypeIdRegExp = new RegExp(
+  '^[a-z0-9]+(?:-[a-z0-9]+)*$',
+)
+export const listUpcomingBookingsResponseDataItemMeetingTypeNameMin = 1
+export const listUpcomingBookingsResponseDataItemMeetingTypeNameMax = 100
+
+export const listUpcomingBookingsResponseDataItemMeetingTypeDescriptionMin = 1
+export const listUpcomingBookingsResponseDataItemMeetingTypeDescriptionMax = 1000
+
+export const listUpcomingBookingsResponseDataItemMeetingTypeDurationMinutesMin = 1
+export const listUpcomingBookingsResponseDataItemMeetingTypeDurationMinutesMax = 540
+
+export const listUpcomingBookingsResponseDataItemGuestNameMin = 1
+export const listUpcomingBookingsResponseDataItemGuestNameMax = 100
+
+export const listUpcomingBookingsResponseDataItemGuestEmailMax = 254
+
+export const ListUpcomingBookingsResponse = zod.object({
+  data: zod.array(
+    zod.object({
+      id: zod.string(),
+      meetingType: zod.object({
+        id: zod
+          .string()
+          .min(listUpcomingBookingsResponseDataItemMeetingTypeIdMin)
+          .max(listUpcomingBookingsResponseDataItemMeetingTypeIdMax)
+          .regex(listUpcomingBookingsResponseDataItemMeetingTypeIdRegExp),
+        name: zod
+          .string()
+          .min(listUpcomingBookingsResponseDataItemMeetingTypeNameMin)
+          .max(listUpcomingBookingsResponseDataItemMeetingTypeNameMax),
+        description: zod
+          .string()
+          .min(listUpcomingBookingsResponseDataItemMeetingTypeDescriptionMin)
+          .max(listUpcomingBookingsResponseDataItemMeetingTypeDescriptionMax),
+        durationMinutes: zod
+          .int()
+          .min(listUpcomingBookingsResponseDataItemMeetingTypeDurationMinutesMin)
+          .max(listUpcomingBookingsResponseDataItemMeetingTypeDurationMinutesMax),
+      }),
+      start: zod.iso.datetime({ offset: true }),
+      end: zod.iso.datetime({ offset: true }),
+      guest: zod.object({
+        name: zod
+          .string()
+          .min(listUpcomingBookingsResponseDataItemGuestNameMin)
+          .max(listUpcomingBookingsResponseDataItemGuestNameMax),
+        email: zod.email().max(listUpcomingBookingsResponseDataItemGuestEmailMax),
+      }),
+      createdAt: zod.iso.datetime({ offset: true }),
+    }),
+  ),
+})
+
 export const createMeetingTypeBodyIdMin = 1
 export const createMeetingTypeBodyIdMax = 64
 

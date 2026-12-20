@@ -6,12 +6,14 @@
  */
 import { Hono } from 'hono'
 import { createBookingHandlers } from '../handlers/createBooking.js'
+import { listUpcomingBookingsHandlers } from '../handlers/listUpcomingBookings.js'
 import { createMeetingTypeHandlers } from '../handlers/createMeetingType.js'
 import { listMeetingTypesHandlers } from '../handlers/listMeetingTypes.js'
 import { getMeetingTypeSlotsHandlers } from '../handlers/getMeetingTypeSlots.js'
 
 const app = new Hono()
   .post('/api/bookings', ...createBookingHandlers)
+  .get('/api/bookings/upcoming', ...listUpcomingBookingsHandlers)
   .post('/api/meeting-types', ...createMeetingTypeHandlers)
   .get('/api/meeting-types', ...listMeetingTypesHandlers)
   .get('/api/meeting-types/:id/slots', ...getMeetingTypeSlotsHandlers)

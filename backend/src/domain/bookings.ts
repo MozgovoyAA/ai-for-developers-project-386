@@ -5,6 +5,7 @@ export type CreateBookingResult = { ok: true; booking: Booking } | { ok: false; 
 
 export interface BookingStore {
   list(): TimeInterval[]
+  listBookings(): Booking[]
   create(input: Booking): CreateBookingResult
 }
 
@@ -29,6 +30,10 @@ export function createInMemoryBookingStore(
           end: new Date(booking.end),
         })),
       ]
+    },
+
+    listBookings() {
+      return records.map(cloneBooking)
     },
 
     create(input) {

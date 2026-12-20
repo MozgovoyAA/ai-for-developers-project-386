@@ -43,6 +43,19 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/CreateBookingRequest'
+  /api/bookings/upcoming:
+    get:
+      operationId: listUpcomingBookings
+      parameters: []
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UpcomingBookingListResponse'
+      tags:
+        - Bookings
   /api/meeting-types:
     post:
       operationId: createMeetingType
@@ -331,3 +344,37 @@ components:
       properties:
         data:
           $ref: '#/components/schemas/SlotsCalendar'
+    UpcomingBooking:
+      type: object
+      required:
+        - id
+        - meetingType
+        - start
+        - end
+        - guest
+        - createdAt
+      properties:
+        id:
+          type: string
+        meetingType:
+          $ref: '#/components/schemas/MeetingType'
+        start:
+          type: string
+          format: date-time
+        end:
+          type: string
+          format: date-time
+        guest:
+          $ref: '#/components/schemas/Guest'
+        createdAt:
+          type: string
+          format: date-time
+    UpcomingBookingListResponse:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/UpcomingBooking'

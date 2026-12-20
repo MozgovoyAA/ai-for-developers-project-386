@@ -3,6 +3,7 @@ import {
   createMeetingType as sdkCreateMeetingType,
   getMeetingTypeSlots as sdkGetMeetingTypeSlots,
   listMeetingTypes as sdkListMeetingTypes,
+  listUpcomingBookings as sdkListUpcomingBookings,
 } from '../generated/api'
 import type {
   Booking,
@@ -10,6 +11,7 @@ import type {
   CreateMeetingTypeRequest,
   MeetingType,
   SlotsCalendar,
+  UpcomingBooking,
 } from '../generated/models'
 
 export class ApiError extends Error {
@@ -73,6 +75,21 @@ export async function getMeetingTypeSlots(id: string): Promise<SlotsCalendar> {
   let response
   try {
     response = await sdkGetMeetingTypeSlots(id)
+  } catch {
+    throw new ApiError('NETWORK_ERROR', 'Не удалось выполнить запрос')
+  }
+
+  if (response.status === 200) {
+    return response.data.data
+  }
+
+  throw toApiError(response.data)
+}
+
+export async function listUpcomingBookings(): Promise<UpcomingBooking[]> {
+  let response
+  try {
+    response = await sdkListUpcomingBookings()
   } catch {
     throw new ApiError('NETWORK_ERROR', 'Не удалось выполнить запрос')
   }

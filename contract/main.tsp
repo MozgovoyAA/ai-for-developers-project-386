@@ -130,6 +130,19 @@ model BookingDataResponse {
   data: Booking;
 }
 
+model UpcomingBooking {
+  id: string;
+  meetingType: MeetingType;
+  start: utcDateTime;
+  end: utcDateTime;
+  guest: Guest;
+  createdAt: utcDateTime;
+}
+
+model UpcomingBookingListResponse {
+  data: UpcomingBooking[];
+}
+
 @route("/api/meeting-types")
 @tag("MeetingTypes")
 interface MeetingTypes {
@@ -196,4 +209,12 @@ interface Bookings {
         @statusCode statusCode: 422;
         @body body: ErrorResponse;
       };
+
+  @get
+  @route("/upcoming")
+  @operationId("listUpcomingBookings")
+  listUpcomingBookings(): {
+    @statusCode statusCode: 200;
+    @body body: UpcomingBookingListResponse;
+  };
 }
