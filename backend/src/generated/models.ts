@@ -137,3 +137,16 @@ export interface SlotsCalendar {
 export interface SlotsCalendarResponse {
   data: SlotsCalendar
 }
+
+export interface UpcomingBooking {
+  id: string
+  meetingType: MeetingType
+  start: string
+  end: string
+  guest: Guest
+  createdAt: string
+}
+
+export interface UpcomingBookingListResponse {
+  data: UpcomingBooking[]
+}

@@ -12,6 +12,7 @@ vi.mock('./generated/api', () => ({
   createMeetingType: vi.fn(),
   getMeetingTypeSlots: vi.fn(),
   listMeetingTypes: vi.fn(),
+  listUpcomingBookings: vi.fn(),
 }))
 
 const mockedListMeetingTypes = vi.mocked(listMeetingTypes)

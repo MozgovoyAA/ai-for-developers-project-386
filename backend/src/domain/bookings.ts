@@ -3,6 +3,7 @@ import type { TimeInterval } from './slots.js'
 
 export interface BookingStore {
   list(): TimeInterval[]
+  listBookings(): Booking[]
   create(input: Booking): Booking
 }
 
@@ -27,6 +28,10 @@ export function createInMemoryBookingStore(
           end: new Date(booking.end),
         })),
       ]
+    },
+
+    listBookings() {
+      return records.map(cloneBooking)
     },
 
     create(input) {
