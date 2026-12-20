@@ -44,3 +44,17 @@
 - `[settings] experimental = true` в `mise.toml` нужен для `[daemons]`.
 - Vite слушает `127.0.0.1` со `strictPort`. Не возвращай `localhost`: на macOS он резолвится в `::1`, и `mise daemons start` зависает.
 - После `mise daemons stop` может остаться супервизор pitchfork. Это ожидаемо.
+
+## Agent skills
+
+### Issue tracker
+
+Задачи и спецификации хранятся в GitHub Issues репозитория `MozgovoyAA/ai-for-developers-project-386`. См. `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Стандартные метки triage: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. См. `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Один контекст (`single-context`): словарь `GLOSSARY.md` и решения `docs/adr/` в корне репозитория. См. `docs/agents/domain.md`.
