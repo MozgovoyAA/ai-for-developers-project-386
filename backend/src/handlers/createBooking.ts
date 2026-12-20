@@ -71,7 +71,6 @@ export const createBookingHandlers = [
       return c.json<ErrorResponse>(error, 422)
     }
 
-    // Проверка конфликта с существующими Бронированиями добавляется следующим срезом после SLOT_IN_PAST.
     const end = new Date(start.getTime() + meetingType.durationMinutes * 60 * 1000)
     const booking: Booking = {
       id: randomUUID(),
@@ -84,9 +83,13 @@ export const createBookingHandlers = [
       },
       createdAt: formatUtcDateTime(now),
     }
-    const createdBooking = c.get('bookings').create(booking)
+    const result = c.get('bookings').create(booking)
+    if (!result.ok) {
+      const error = createErrorResponse('SLOT_CONFLICT', validationMessages.slotConflict)
+      return c.json<ErrorResponse>(error, 409)
+    }
 
-    const response: BookingDataResponse = { data: createdBooking }
+    const response: BookingDataResponse = { data: result.booking }
     return c.json<BookingDataResponse>(response, 201)
   },
 ] as const

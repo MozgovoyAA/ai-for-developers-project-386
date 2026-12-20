@@ -69,6 +69,11 @@ export type createBookingResponse400 = {
   status: 400
 }
 
+export type createBookingResponse409 = {
+  data: ErrorResponse
+  status: 409
+}
+
 export type createBookingResponse422 = {
   data: ErrorResponse
   status: 422
@@ -77,7 +82,11 @@ export type createBookingResponse422 = {
 export type createBookingResponseSuccess = createBookingResponse201 & {
   headers: Headers
 }
-export type createBookingResponseError = (createBookingResponse400 | createBookingResponse422) & {
+export type createBookingResponseError = (
+  | createBookingResponse400
+  | createBookingResponse409
+  | createBookingResponse422
+) & {
   headers: Headers
 }
 

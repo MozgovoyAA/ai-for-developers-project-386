@@ -17,6 +17,7 @@ import { z } from 'zod'
 
 import { ApiError, createBooking, getMeetingTypeSlots, listMeetingTypes } from '../api/client'
 import { CenteredPage } from '../components/CenteredPage'
+import { ErrorDialog } from '../components/ErrorDialog'
 import type { Booking, MeetingType, SlotsCalendar } from '../generated/models'
 
 type LoadState =
@@ -95,6 +96,7 @@ export function BookingPage() {
   const [guestEmail, setGuestEmail] = useState('')
   const [fieldErrors, setFieldErrors] = useState<GuestFieldErrors>({})
   const [formError, setFormError] = useState<string | null>(null)
+  const [conflictMessage, setConflictMessage] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [createdBooking, setCreatedBooking] = useState<Booking | null>(null)
   const submittingRef = useRef(false)
@@ -204,12 +206,19 @@ export function BookingPage() {
       setFieldErrors({})
     } catch (error: unknown) {
       if (error instanceof ApiError) {
-        setFormError(error.message)
-        if (error.fields) {
-          setFieldErrors({
-            name: error.fields['guest.name'] ?? error.fields.name,
-            email: error.fields['guest.email'] ?? error.fields.email,
-          })
+        if (error.code === 'SLOT_CONFLICT') {
+          setConflictMessage(error.message)
+          setSelectedSlot(null)
+          setFieldErrors({})
+          setFormError(null)
+        } else {
+          setFormError(error.message)
+          if (error.fields) {
+            setFieldErrors({
+              name: error.fields['guest.name'] ?? error.fields.name,
+              email: error.fields['guest.email'] ?? error.fields.email,
+            })
+          }
         }
       } else {
         setFormError('Не удалось создать Бронирование')
@@ -218,6 +227,11 @@ export function BookingPage() {
       submittingRef.current = false
       setSubmitting(false)
     }
+  }
+
+  function closeConflictDialog() {
+    setConflictMessage(null)
+    setSlotsReloadKey((key) => key + 1)
   }
 
   return (
@@ -437,6 +451,13 @@ export function BookingPage() {
         <Anchor component={Link} to="/" ta="center">
           На главную
         </Anchor>
+
+        <ErrorDialog
+          opened={conflictMessage !== null}
+          title="Не удалось создать Бронирование"
+          message={conflictMessage ?? ''}
+          onClose={closeConflictDialog}
+        />
       </Stack>
     </CenteredPage>
   )
