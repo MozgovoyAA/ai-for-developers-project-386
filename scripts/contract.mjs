@@ -157,10 +157,6 @@ function generateArtifacts() {
   }
 }
 
-function generate() {
-  generateArtifacts()
-}
-
 function check() {
   const before = snapshotManagedDirs()
 
@@ -207,7 +203,7 @@ const mode = process.argv[2]
 
 try {
   if (mode === 'generate') {
-    generate()
+    generateArtifacts()
   } else if (mode === 'check') {
     check()
   } else {

@@ -44,24 +44,7 @@ model MeetingType {
   durationMinutes: int32;
 }
 
-model CreateMeetingTypeRequest {
-  @minLength(1)
-  @maxLength(64)
-  @pattern("^[a-z0-9]+(?:-[a-z0-9]+)*$")
-  id: string;
-
-  @minLength(1)
-  @maxLength(100)
-  name: string;
-
-  @minLength(1)
-  @maxLength(1000)
-  description: string;
-
-  @minValue(1)
-  @maxValue(540)
-  durationMinutes: int32;
-}
+model CreateMeetingTypeRequest is MeetingType;
 
 model MeetingTypeDataResponse {
   data: MeetingType;
