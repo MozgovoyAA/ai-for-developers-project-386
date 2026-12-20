@@ -1,14 +1,16 @@
 import '@mantine/core/styles.css'
 
-import { Button, Container, MantineProvider, Title } from '@mantine/core'
+import { MantineProvider } from '@mantine/core'
+import { BrowserRouter } from 'react-router'
+
+import AppRoutes from './AppRoutes'
 
 export default function App() {
   return (
     <MantineProvider>
-      <Container py="xl">
-        <Title order={1}>Календарь звонков</Title>
-        <Button mt="md">Записаться</Button>
-      </Container>
+      <BrowserRouter>
+        <AppRoutes />
+      </BrowserRouter>
     </MantineProvider>
   )
 }
