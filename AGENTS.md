@@ -12,21 +12,31 @@
 
 ## Структура
 
-- `backend/`: Hono на Node.js. `src/app.ts` (приложение, default export), `src/server.ts` (`startServer(port)`), `src/index.ts` (точка входа, порт из `PORT`, по умолчанию 3000).
-- `frontend/`: React + Vite + Mantine. Корневой компонент и `MantineProvider` в `src/App.tsx`.
-- Корень: общие инструменты (линтер, форматтер, commitlint, hk, mise).
+- `backend/`: Hono на Node.js. `src/app.ts` (приложение, default export), `src/server.ts` (`startServer(port)`), `src/index.ts` (точка входа, порт из `PORT`, по умолчанию 3000). Рукописные обработчики, адаптер валидации и корень композиции — в `src/handlers/`, `src/validation/`, `src/domain/` и `src/app.ts`.
+- `frontend/`: React + Vite + Mantine. Корневой компонент и `MantineProvider` в `src/App.tsx`. Рукописные страницы и обёртка ошибок — в `src/pages/` и `src/api/`.
+- `contract/`: TypeSpec-контракт — единственный источник правды для API.
+- Корень: общие инструменты (линтер, форматтер, commitlint, hk, mise, генерация контракта).
 - `task/`: учебные материалы курса, не часть приложения. Git и линтеры его игнорируют.
 - `.github/workflows/hexlet-check.yml`: файл курса, не редактировать и не переименовывать. Наш CI: `ci.yml`.
 
 ## Команды
 
 - `mise run install`: `npm ci` в корне, `frontend/` и `backend/`. Запускать после клонирования или смены зависимостей, не перед каждой проверкой.
-- `mise run check`: все проверки, как в CI и pre-push. Задачи `lint`, `lint:actions`, `format:check`, `build`, `test` независимы, поэтому mise запускает их параллельно (до лимита `jobs`). `check` завершается, когда все они прошли.
-- Отдельно: `mise run lint`, `mise run lint:actions`, `mise run format:check`, `mise run build`, `mise run test`.
+- `mise run check`: все проверки, как в CI и pre-push. Сначала `contract:check`, затем параллельно `lint`, `lint:actions`, `format:check`, `build`, `test`, после сборки `test:e2e`. `check` завершается, когда все они прошли.
+- Отдельно: `mise run contract:generate`, `mise run contract:check`, `mise run lint`, `mise run lint:actions`, `mise run format:check`, `mise run build`, `mise run test`, `mise run test:e2e`.
 - Один файл тестов: `npm test --prefix backend -- server.test`.
 - Форматирование: `npm run format` записывает файлы, затем `mise run format:check`.
 - Dev-серверы: `mise daemons start`, затем `mise daemons status`, `mise daemons logs backend` (или `frontend`), `mise daemons stop`. Не запускай `npm run dev` вручную.
 - Маршруты Hono без запуска сервера: `cd backend && npx --no-install hono routes src/app.ts`.
+
+## Контрактная цепочка
+
+- TypeSpec в `contract/` — единственный источник правды. OpenAPI, клиентский SDK и серверные артефакты Hono генерируются из него Orval с зафиксированной точной версией: `mise run contract:generate`.
+- Генерируемые каталоги: `contract/generated/`, `backend/src/generated/`, `frontend/src/generated/`. Они хранятся в Git.
+- Генерируемые файлы нельзя редактировать вручную. Изменение контракта: правка TypeSpec, затем `mise run contract:generate`; рукописные файлы при генерации сохраняются.
+- Перед генерацией preflight проверяет наличие рукописного обработчика для каждой операции. Рукописные обработчики импортируют сгенерированные типы и Zod-схемы, а сгенерированное приложение импортирует рукописные обработчики.
+- `mise run contract:check` удаляет управляемые генерируемые каталоги, генерирует их заново и проверяет изменения только в этих каталогах (включая новые и удалённые файлы). Проверка входит в `mise run check` и CI.
+- Фронтенд обращается к API только через сгенерированный SDK и рукописную обёртку ошибок; рукописные `fetch`-вызовы к API не добавляются.
 
 ## Git-хуки (hk)
 
