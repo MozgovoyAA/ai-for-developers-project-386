@@ -10,6 +10,7 @@ import {
   createMeetingType,
   getMeetingTypeSlots,
   listMeetingTypes,
+  listUpcomingBookings,
 } from '../generated/api'
 
 vi.mock('../generated/api', () => ({
@@ -17,12 +18,14 @@ vi.mock('../generated/api', () => ({
   createMeetingType: vi.fn(),
   getMeetingTypeSlots: vi.fn(),
   listMeetingTypes: vi.fn(),
+  listUpcomingBookings: vi.fn(),
 }))
 
 const mockedCreateBooking = vi.mocked(createBooking)
 const mockedCreateMeetingType = vi.mocked(createMeetingType)
 const mockedGetMeetingTypeSlots = vi.mocked(getMeetingTypeSlots)
 const mockedListMeetingTypes = vi.mocked(listMeetingTypes)
+const mockedListUpcomingBookings = vi.mocked(listUpcomingBookings)
 
 function renderAt(path: string) {
   return render(
@@ -414,6 +417,11 @@ describe('Интерфейс Владельца', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockedListMeetingTypes.mockResolvedValue({
+      status: 200,
+      data: { data: [] },
+      headers: new Headers(),
+    })
+    mockedListUpcomingBookings.mockResolvedValue({
       status: 200,
       data: { data: [] },
       headers: new Headers(),
