@@ -1,18 +1,25 @@
 import { MantineProvider } from '@mantine/core'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import AppRoutes from '../AppRoutes'
-import { createMeetingType, getMeetingTypeSlots, listMeetingTypes } from '../generated/api'
+import {
+  createBooking,
+  createMeetingType,
+  getMeetingTypeSlots,
+  listMeetingTypes,
+} from '../generated/api'
 
 vi.mock('../generated/api', () => ({
+  createBooking: vi.fn(),
   createMeetingType: vi.fn(),
   getMeetingTypeSlots: vi.fn(),
   listMeetingTypes: vi.fn(),
 }))
 
+const mockedCreateBooking = vi.mocked(createBooking)
 const mockedCreateMeetingType = vi.mocked(createMeetingType)
 const mockedGetMeetingTypeSlots = vi.mocked(getMeetingTypeSlots)
 const mockedListMeetingTypes = vi.mocked(listMeetingTypes)
@@ -262,6 +269,144 @@ describe('Календарь свободных Слотов', () => {
     expect(await screen.findByText('09:00–09:30')).toBeInTheDocument()
     expect(mockedGetMeetingTypeSlots).toHaveBeenCalledTimes(2)
     expect(mockedGetMeetingTypeSlots).toHaveBeenNthCalledWith(2, 'intro-call')
+  })
+})
+
+describe('Создание Бронирования', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockIntroCallMeetingType()
+    mockedGetMeetingTypeSlots.mockResolvedValue({
+      status: 200,
+      data: {
+        data: buildCalendar({
+          '2026-12-21': [{ start: '2026-12-21T06:00:00Z', end: '2026-12-21T06:30:00Z' }],
+        }),
+      },
+      headers: new Headers(),
+    })
+  })
+
+  async function openBookingForm(user: ReturnType<typeof userEvent.setup>) {
+    renderAt('/book')
+    await user.click(await screen.findByRole('button', { name: 'Выбрать «Знакомство»' }))
+    await user.click(await screen.findByRole('button', { name: '09:00–09:30' }))
+  }
+
+  it('отправляет форму через SDK, показывает состояние отправки, не дублирует запрос и подтверждает бронирование', async () => {
+    const user = userEvent.setup()
+    let resolveBooking: (value: Awaited<ReturnType<typeof createBooking>>) => void = () => {}
+    mockedCreateBooking.mockReturnValue(
+      new Promise((resolve) => {
+        resolveBooking = resolve
+      }),
+    )
+
+    await openBookingForm(user)
+    await user.type(screen.getByLabelText('Имя'), 'Анна Петрова')
+    await user.type(screen.getByLabelText('Email'), 'anna.petrova@example.com')
+    await user.click(screen.getByRole('button', { name: 'Забронировать' }))
+
+    expect(mockedCreateBooking).toHaveBeenCalledTimes(1)
+    expect(mockedCreateBooking).toHaveBeenCalledWith({
+      meetingTypeId: 'intro-call',
+      start: '2026-12-21T06:00:00Z',
+      guest: {
+        name: 'Анна Петрова',
+        email: 'anna.petrova@example.com',
+      },
+    })
+    expect(screen.getByRole('button', { name: 'Забронировать' })).toBeDisabled()
+
+    fireEvent.submit(screen.getByRole('form', { name: 'Бронирование слота' }))
+    expect(mockedCreateBooking).toHaveBeenCalledTimes(1)
+
+    resolveBooking({
+      status: 201,
+      data: {
+        data: {
+          id: '3f1c2b9a-6f4e-4a4e-9d2b-1c2d3e4f5a6b',
+          meetingTypeId: 'intro-call',
+          start: '2026-12-21T06:00:00Z',
+          end: '2026-12-21T06:30:00Z',
+          guest: {
+            name: 'Анна Петрова',
+            email: 'anna.petrova@example.com',
+          },
+          createdAt: '2026-12-20T09:00:05Z',
+        },
+      },
+      headers: new Headers(),
+    })
+
+    expect(await screen.findByText('Бронирование успешно создано')).toBeInTheDocument()
+    expect(screen.getByText(/Анна Петрова/)).toBeInTheDocument()
+    expect(screen.getByText(/anna\.petrova@example\.com/)).toBeInTheDocument()
+  })
+
+  it('проверяет имя и email на фронтенде и не отправляет запрос при ошибках', async () => {
+    const user = userEvent.setup()
+    await openBookingForm(user)
+
+    await user.click(screen.getByRole('button', { name: 'Забронировать' }))
+
+    expect(screen.getAllByText('Поле обязательно для заполнения')).toHaveLength(2)
+    expect(mockedCreateBooking).not.toHaveBeenCalled()
+
+    await user.type(screen.getByLabelText('Имя'), '   ')
+    await user.type(screen.getByLabelText('Email'), 'not-an-email')
+    await user.click(screen.getByRole('button', { name: 'Забронировать' }))
+
+    expect(screen.getByText('Поле обязательно для заполнения')).toBeInTheDocument()
+    expect(screen.getByText('Поле имеет неверный формат')).toBeInTheDocument()
+    expect(mockedCreateBooking).not.toHaveBeenCalled()
+
+    await user.clear(screen.getByLabelText('Имя'))
+    await user.type(screen.getByLabelText('Имя'), 'н'.repeat(101))
+    await user.clear(screen.getByLabelText('Email'))
+    await user.type(screen.getByLabelText('Email'), `${'a'.repeat(250)}@x.ru`)
+    await user.click(screen.getByRole('button', { name: 'Забронировать' }))
+
+    expect(screen.getByText('Длина поля должна быть не больше 100 символов')).toBeInTheDocument()
+    expect(screen.getByText('Длина поля должна быть не больше 254 символов')).toBeInTheDocument()
+    expect(mockedCreateBooking).not.toHaveBeenCalled()
+  })
+
+  it('показывает ошибки полей и общую ошибку из ответа API, сохраняя введённые данные', async () => {
+    const user = userEvent.setup()
+    mockedCreateBooking.mockResolvedValue({
+      status: 422,
+      data: {
+        code: 'VALIDATION_ERROR',
+        message: 'Проверьте правильность заполнения полей',
+        fields: {
+          'guest.name': 'Поле имеет неверный формат',
+        },
+      },
+      headers: new Headers(),
+    })
+
+    await openBookingForm(user)
+    await user.type(screen.getByLabelText('Имя'), 'Анна Петрова')
+    await user.type(screen.getByLabelText('Email'), 'anna.petrova@example.com')
+    await user.click(screen.getByRole('button', { name: 'Забронировать' }))
+
+    expect(await screen.findByText('Проверьте правильность заполнения полей')).toBeInTheDocument()
+    expect(screen.getByText('Поле имеет неверный формат')).toBeInTheDocument()
+    expect(screen.getByLabelText('Имя')).toHaveValue('Анна Петрова')
+    expect(screen.getByLabelText('Email')).toHaveValue('anna.petrova@example.com')
+  })
+
+  it('показывает общую ошибку при сбое сети', async () => {
+    const user = userEvent.setup()
+    mockedCreateBooking.mockRejectedValue(new Error('network down'))
+
+    await openBookingForm(user)
+    await user.type(screen.getByLabelText('Имя'), 'Анна Петрова')
+    await user.type(screen.getByLabelText('Email'), 'anna.petrova@example.com')
+    await user.click(screen.getByRole('button', { name: 'Забронировать' }))
+
+    expect(await screen.findByText('Не удалось выполнить запрос')).toBeInTheDocument()
   })
 })
 

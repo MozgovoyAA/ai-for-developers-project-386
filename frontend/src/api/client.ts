@@ -1,9 +1,16 @@
 import {
+  createBooking as sdkCreateBooking,
   createMeetingType as sdkCreateMeetingType,
   getMeetingTypeSlots as sdkGetMeetingTypeSlots,
   listMeetingTypes as sdkListMeetingTypes,
 } from '../generated/api'
-import type { CreateMeetingTypeRequest, MeetingType, SlotsCalendar } from '../generated/models'
+import type {
+  Booking,
+  CreateBookingRequest,
+  CreateMeetingTypeRequest,
+  MeetingType,
+  SlotsCalendar,
+} from '../generated/models'
 
 export class ApiError extends Error {
   readonly code: string
@@ -15,6 +22,21 @@ export class ApiError extends Error {
     this.code = code
     this.fields = fields
   }
+}
+
+export async function createBooking(request: CreateBookingRequest): Promise<Booking> {
+  let response
+  try {
+    response = await sdkCreateBooking(request)
+  } catch {
+    throw new ApiError('NETWORK_ERROR', 'Не удалось выполнить запрос')
+  }
+
+  if (response.status === 201) {
+    return response.data.data
+  }
+
+  throw toApiError(response.data)
 }
 
 export async function createMeetingType(request: CreateMeetingTypeRequest): Promise<MeetingType> {
