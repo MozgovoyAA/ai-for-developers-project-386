@@ -34,6 +34,10 @@ type ValidationIssue = {
 
 type ValidationOutcome<T> = { ok: true; data: T } | { ok: false; error: ErrorResponse }
 
+type RequestValidationResult<T> =
+  | { ok: true; data: T }
+  | { ok: false; status: 400 | 422; error: ErrorResponse }
+
 export function createErrorResponse(
   code: ErrorResponse['code'],
   message: string,
@@ -58,6 +62,24 @@ export function parseJsonBody(rawBody: string): ValidationOutcome<unknown> {
       error: createErrorResponse('INVALID_JSON', validationMessages.invalidJson),
     }
   }
+}
+
+export async function parseAndValidateJsonBody<T>(
+  request: { text(): Promise<string> },
+  schema: ZodType<T>,
+  options: { trimFields?: readonly string[]; constraints?: readonly FieldConstraint[] } = {},
+): Promise<RequestValidationResult<T>> {
+  const parsedBody = parseJsonBody(await request.text())
+  if (!parsedBody.ok) {
+    return { ...parsedBody, status: 400 }
+  }
+
+  const validatedBody = validateRequestBody(schema, parsedBody.data, options)
+  if (!validatedBody.ok) {
+    return { ...validatedBody, status: 422 }
+  }
+
+  return validatedBody
 }
 
 export function validateRequestBody<T>(

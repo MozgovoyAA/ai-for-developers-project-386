@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import path from 'node:path'
 
 import Ajv from 'ajv'
+import addFormats from 'ajv-formats'
 import { parse } from 'yaml'
 
 type HttpMethod = 'get' | 'post' | 'put' | 'patch' | 'delete'
@@ -22,6 +23,7 @@ const document = parse(
 ) as OpenApiDocument
 
 const ajv = new Ajv({ strict: false, allErrors: true })
+addFormats(ajv)
 ajv.addSchema({ ...document, $id: 'openapi' })
 
 const validators = new Map<string, ReturnType<typeof ajv.compile>>()

@@ -19,7 +19,7 @@ export const getMeetingTypeSlotsHandlers = [
     const calendar = buildSlotsCalendar({
       durationMinutes: meetingType.durationMinutes,
       now: c.get('now')(),
-      bookings: c.get('bookings').list(),
+      bookings: c.get('bookings').listIntervals(),
       schedule: ownerSchedule,
     })
 

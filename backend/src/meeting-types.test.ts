@@ -1,29 +1,16 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 
 import { assertMatchesOpenApi } from '../test/openapi.js'
-import { createApp } from './app.js'
-import { createInMemoryMeetingTypeStore } from './domain/meeting-types.js'
-import { startServer } from './server.js'
+import { startTestServer } from '../test/support.js'
 
-type RunningServer = Awaited<ReturnType<typeof startServer>>
-
-let server: RunningServer
-
-const fixedNow = () => new Date('2026-12-20T09:00:00Z')
+let baseUrl: string
 
 beforeEach(async () => {
-  server = await startServer(
-    0,
-    createApp({ store: createInMemoryMeetingTypeStore(), now: fixedNow }),
-  )
-})
-
-afterEach(async () => {
-  await server.close()
+  ;({ baseUrl } = await startTestServer({ meetingTypes: [] }))
 })
 
 function url(route: string) {
-  return `http://127.0.0.1:${server.port}${route}`
+  return `${baseUrl}${route}`
 }
 
 async function postMeetingType(body: unknown) {

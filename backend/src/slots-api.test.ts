@@ -1,65 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
-import { assertMatchesOpenApi } from '../test/openapi.js'
-import { createApp } from './app.js'
-import { createInMemoryBookingStore } from './domain/bookings.js'
-import { createInMemoryMeetingTypeStore } from './domain/meeting-types.js'
-import type { TimeInterval } from './domain/slots.js'
-import type { MeetingType } from './generated/models.js'
-import { startServer } from './server.js'
-
-type RunningServer = Awaited<ReturnType<typeof startServer>>
-
-type TestServerOptions = {
-  now: string
-  bookings?: TimeInterval[]
-  meetingTypes?: MeetingType[]
-}
-
-const servers: RunningServer[] = []
-
-afterEach(async () => {
-  await Promise.all(servers.splice(0).map((server) => server.close()))
-})
-
-async function startTestServer(options: TestServerOptions) {
-  const store = createInMemoryMeetingTypeStore()
-  for (const meetingType of options.meetingTypes ?? []) {
-    store.create(meetingType)
-  }
-
-  const bookings = createInMemoryBookingStore(options.bookings)
-  const server = await startServer(
-    0,
-    createApp({
-      store,
-      bookings,
-      now: () => new Date(options.now),
-    }),
-  )
-  servers.push(server)
-
-  return {
-    baseUrl: `http://127.0.0.1:${server.port}`,
-  }
-}
-
-function meetingType(overrides: Partial<MeetingType> = {}): MeetingType {
-  return {
-    id: 'intro-call',
-    name: 'Знакомство',
-    description: 'Короткий звонок для знакомства',
-    durationMinutes: 30,
-    ...overrides,
-  }
-}
-
-async function getSlots(baseUrl: string, id: string) {
-  const response = await fetch(`${baseUrl}/api/meeting-types/${id}/slots`)
-  const body = await response.json()
-  assertMatchesOpenApi('get', '/api/meeting-types/{id}/slots', response.status, body)
-  return { status: response.status, body }
-}
+import { getSlots, meetingType, startTestServer } from '../test/support.js'
 
 describe('GET /api/meeting-types/{id}/slots', () => {
   it('возвращает контракт календаря с часовым поясом, границами окна и 14 днями', async () => {

@@ -18,7 +18,11 @@ export function createSchedule(config: ScheduleConfig): ScheduleConfig {
     throw new Error('Начало Рабочих часов должно быть раньше окончания')
   }
 
-  return config
+  return {
+    ...config,
+    workingHours: { ...config.workingHours },
+    slotGrid: { ...config.slotGrid },
+  }
 }
 
 export const ownerSchedule = createSchedule({

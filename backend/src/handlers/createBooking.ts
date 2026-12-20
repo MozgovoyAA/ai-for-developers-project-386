@@ -2,14 +2,18 @@ import { randomUUID } from 'node:crypto'
 
 import { ownerSchedule } from '../domain/schedule.js'
 import { findSlotViolation, type SlotViolation } from '../domain/slots.js'
-import { formatUtcDateTime, parseUtcDateTime } from '../domain/time.js'
+import {
+  formatUtcDateTime,
+  isValidUtcDateTime,
+  minutesToMilliseconds,
+  parseUtcDateTimeWithFraction,
+} from '../domain/time.js'
 import type { Booking, BookingDataResponse, ErrorResponse } from '../generated/models.js'
 import type { CreateBookingContext } from '../generated/models.context.js'
 import { CreateBookingBody } from '../generated/models.zod.js'
 import {
   createErrorResponse,
-  parseJsonBody,
-  validateRequestBody,
+  parseAndValidateJsonBody,
   validationMessages,
 } from '../validation/request-validation.js'
 
@@ -22,25 +26,19 @@ const slotViolationMessages: Record<SlotViolation, string> = {
 
 export const createBookingHandlers = [
   async (c: CreateBookingContext) => {
-    const parsedBody = parseJsonBody(await c.req.text())
-    if (!parsedBody.ok) {
-      const error: ErrorResponse = parsedBody.error
-      return c.json(error, 400)
-    }
-
-    const validatedBody = validateRequestBody(CreateBookingBody, parsedBody.data, {
+    const validatedBody = await parseAndValidateJsonBody(c.req, CreateBookingBody, {
       trimFields: ['guest.name', 'guest.email'],
       constraints: [
         {
           path: 'start',
-          isValid: (value) => typeof value === 'string' && parseUtcDateTime(value) !== null,
+          isValid: (value) => typeof value === 'string' && isValidUtcDateTime(value),
           message: validationMessages.invalidFormat,
         },
       ],
     })
     if (!validatedBody.ok) {
       const error: ErrorResponse = validatedBody.error
-      return c.json(error, 422)
+      return c.json(error, validatedBody.status)
     }
 
     const input = validatedBody.data
@@ -53,15 +51,16 @@ export const createBookingHandlers = [
       return c.json<ErrorResponse>(error, 422)
     }
 
-    const start = parseUtcDateTime(input.start)
-    if (!start) {
+    const parsedStart = parseUtcDateTimeWithFraction(input.start)
+    if (!parsedStart) {
       const error = createErrorResponse('VALIDATION_ERROR', validationMessages.validationError)
       return c.json<ErrorResponse>(error, 422)
     }
 
     const now = c.get('now')()
     const violation = findSlotViolation({
-      start,
+      start: parsedStart.instant,
+      hasNonZeroFractionalSeconds: parsedStart.hasNonZeroFractionalSeconds,
       durationMinutes: meetingType.durationMinutes,
       now,
       schedule: ownerSchedule,
@@ -71,11 +70,13 @@ export const createBookingHandlers = [
       return c.json<ErrorResponse>(error, 422)
     }
 
-    const end = new Date(start.getTime() + meetingType.durationMinutes * 60 * 1000)
+    const end = new Date(
+      parsedStart.instant.getTime() + minutesToMilliseconds(meetingType.durationMinutes),
+    )
     const booking: Booking = {
       id: randomUUID(),
       meetingTypeId: meetingType.id,
-      start: formatUtcDateTime(start),
+      start: formatUtcDateTime(parsedStart.instant),
       end: formatUtcDateTime(end),
       guest: {
         name: input.guest.name,
