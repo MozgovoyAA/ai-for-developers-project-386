@@ -15,6 +15,7 @@ export const validationMessages = {
   slotOutsideWorkingHours: 'Слот не помещается в рабочие часы',
   slotNotOnGrid: 'Время начала не соответствует сетке слотов',
   slotInPast: 'Нельзя записаться на прошедшее время',
+  slotConflict: 'Выбранное время уже занято. Выберите другой свободный слот',
 } as const
 
 export type FieldConstraint = {

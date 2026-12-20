@@ -16,6 +16,7 @@ enum ErrorCode {
   SLOT_OUTSIDE_WORKING_HOURS,
   SLOT_NOT_ON_GRID,
   SLOT_IN_PAST,
+  SLOT_CONFLICT,
 }
 
 model ErrorResponse {
@@ -198,6 +199,10 @@ interface Bookings {
       }
     | {
         @statusCode statusCode: 400;
+        @body body: ErrorResponse;
+      }
+    | {
+        @statusCode statusCode: 409;
         @body body: ErrorResponse;
       }
     | {

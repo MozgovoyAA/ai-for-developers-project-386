@@ -1,5 +1,5 @@
 import { MantineProvider } from '@mantine/core'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -410,6 +410,176 @@ describe('Создание Бронирования', () => {
     await user.click(screen.getByRole('button', { name: 'Забронировать' }))
 
     expect(await screen.findByText('Не удалось выполнить запрос')).toBeInTheDocument()
+  })
+
+  it('при 409 SLOT_CONFLICT показывает диалог, сбрасывает Слот, сохраняет данные Гостя и обновляет календарь только после закрытия', async () => {
+    const user = userEvent.setup()
+    mockedGetMeetingTypeSlots
+      .mockResolvedValueOnce({
+        status: 200,
+        data: {
+          data: buildCalendar({
+            '2026-12-21': [{ start: '2026-12-21T06:00:00Z', end: '2026-12-21T06:30:00Z' }],
+          }),
+        },
+        headers: new Headers(),
+      })
+      .mockResolvedValueOnce({
+        status: 200,
+        data: {
+          data: buildCalendar({
+            '2026-12-21': [{ start: '2026-12-21T06:30:00Z', end: '2026-12-21T07:00:00Z' }],
+          }),
+        },
+        headers: new Headers(),
+      })
+    mockedCreateBooking.mockResolvedValue({
+      status: 409,
+      data: {
+        code: 'SLOT_CONFLICT',
+        message: 'Выбранное время уже занято. Выберите другой свободный слот',
+      },
+      headers: new Headers(),
+    })
+
+    await openBookingForm(user)
+    await user.type(screen.getByLabelText('Имя'), 'Анна Петрова')
+    await user.type(screen.getByLabelText('Email'), 'anna.petrova@example.com')
+    await user.click(screen.getByRole('button', { name: 'Забронировать' }))
+
+    const dialog = await screen.findByRole('dialog')
+    expect(
+      within(dialog).getByText('Выбранное время уже занято. Выберите другой свободный слот'),
+    ).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Понятно' })).toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { level: 2, name: 'Данные Гостя' }),
+    ).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '09:00–09:30' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    )
+
+    expect(mockedGetMeetingTypeSlots).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('button', { name: '09:00–09:30' })).toBeInTheDocument()
+
+    await user.click(within(dialog).getByRole('button', { name: 'Понятно' }))
+
+    await waitFor(() => {
+      expect(mockedGetMeetingTypeSlots).toHaveBeenCalledTimes(2)
+    })
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+    expect(mockedGetMeetingTypeSlots).toHaveBeenNthCalledWith(2, 'intro-call')
+    expect(await screen.findByRole('button', { name: '09:30–10:00' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '09:00–09:30' })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: '09:30–10:00' }))
+
+    expect(screen.getByLabelText('Имя')).toHaveValue('Анна Петрова')
+    expect(screen.getByLabelText('Email')).toHaveValue('anna.petrova@example.com')
+  })
+
+  it('при ошибке повторного запроса календаря после конфликта показывает ошибку и даёт повторить запрос', async () => {
+    const user = userEvent.setup()
+    mockedGetMeetingTypeSlots
+      .mockResolvedValueOnce({
+        status: 200,
+        data: {
+          data: buildCalendar({
+            '2026-12-21': [{ start: '2026-12-21T06:00:00Z', end: '2026-12-21T06:30:00Z' }],
+          }),
+        },
+        headers: new Headers(),
+      })
+      .mockResolvedValueOnce({
+        status: 404,
+        data: {
+          code: 'MEETING_TYPE_NOT_FOUND',
+          message: 'Тип встречи не найден',
+        },
+        headers: new Headers(),
+      })
+      .mockResolvedValueOnce({
+        status: 200,
+        data: {
+          data: buildCalendar({
+            '2026-12-21': [{ start: '2026-12-21T06:30:00Z', end: '2026-12-21T07:00:00Z' }],
+          }),
+        },
+        headers: new Headers(),
+      })
+    mockedCreateBooking.mockResolvedValue({
+      status: 409,
+      data: {
+        code: 'SLOT_CONFLICT',
+        message: 'Выбранное время уже занято. Выберите другой свободный слот',
+      },
+      headers: new Headers(),
+    })
+
+    await openBookingForm(user)
+    await user.type(screen.getByLabelText('Имя'), 'Анна Петрова')
+    await user.type(screen.getByLabelText('Email'), 'anna.petrova@example.com')
+    await user.click(screen.getByRole('button', { name: 'Забронировать' }))
+
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Понятно' }))
+
+    expect(await screen.findByText('Не удалось загрузить календарь')).toBeInTheDocument()
+    expect(screen.getByText('Тип встречи не найден')).toBeInTheDocument()
+    expect(mockedGetMeetingTypeSlots).toHaveBeenCalledTimes(2)
+
+    await user.click(screen.getByRole('button', { name: 'Повторить' }))
+
+    expect(await screen.findByRole('button', { name: '09:30–10:00' })).toBeInTheDocument()
+    expect(mockedGetMeetingTypeSlots).toHaveBeenCalledTimes(3)
+  })
+
+  it('ориентируется на машинный код SLOT_CONFLICT, а не на текст сообщения', async () => {
+    const user = userEvent.setup()
+    mockedCreateBooking.mockResolvedValue({
+      status: 409,
+      data: {
+        code: 'SLOT_CONFLICT',
+        message: 'Другое сообщение сервера о конфликте',
+      },
+      headers: new Headers(),
+    })
+
+    await openBookingForm(user)
+    await user.type(screen.getByLabelText('Имя'), 'Анна Петрова')
+    await user.type(screen.getByLabelText('Email'), 'anna.petrova@example.com')
+    await user.click(screen.getByRole('button', { name: 'Забронировать' }))
+
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByText('Другое сообщение сервера о конфликте')).toBeInTheDocument()
+    expect(mockedGetMeetingTypeSlots).toHaveBeenCalledTimes(1)
+  })
+
+  it('не открывает диалог конфликта для ошибки с другим кодом, даже если текст совпадает', async () => {
+    const user = userEvent.setup()
+    mockedCreateBooking.mockResolvedValue({
+      status: 409,
+      data: {
+        code: 'MEETING_TYPE_ALREADY_EXISTS',
+        message: 'Выбранное время уже занято. Выберите другой свободный слот',
+      },
+      headers: new Headers(),
+    })
+
+    await openBookingForm(user)
+    await user.type(screen.getByLabelText('Имя'), 'Анна Петрова')
+    await user.type(screen.getByLabelText('Email'), 'anna.petrova@example.com')
+    await user.click(screen.getByRole('button', { name: 'Забронировать' }))
+
+    expect(
+      await screen.findByText('Выбранное время уже занято. Выберите другой свободный слот'),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Данные Гостя' })).toBeInTheDocument()
+    expect(mockedGetMeetingTypeSlots).toHaveBeenCalledTimes(1)
   })
 })
 

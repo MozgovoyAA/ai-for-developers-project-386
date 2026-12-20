@@ -1,10 +1,12 @@
 import type { Booking } from '../generated/models.js'
-import type { TimeInterval } from './slots.js'
+import { intervalsOverlap, type TimeInterval } from './slots.js'
+
+export type CreateBookingResult = { ok: true; booking: Booking } | { ok: false; reason: 'conflict' }
 
 export interface BookingStore {
   list(): TimeInterval[]
   listBookings(): Booking[]
-  create(input: Booking): Booking
+  create(input: Booking): CreateBookingResult
 }
 
 export function createInMemoryBookingStore(
@@ -36,9 +38,24 @@ export function createInMemoryBookingStore(
 
     create(input) {
       const booking = cloneBooking(input)
+      const interval = bookingInterval(booking)
+      const hasConflict = [...initialIntervals, ...records.map(bookingInterval)].some((existing) =>
+        intervalsOverlap(interval, existing),
+      )
+      if (hasConflict) {
+        return { ok: false, reason: 'conflict' }
+      }
+
       records.push(booking)
-      return cloneBooking(booking)
+      return { ok: true, booking: cloneBooking(booking) }
     },
+  }
+}
+
+function bookingInterval(booking: { start: string | Date; end: string | Date }): TimeInterval {
+  return {
+    start: new Date(booking.start),
+    end: new Date(booking.end),
   }
 }
 

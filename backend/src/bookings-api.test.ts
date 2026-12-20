@@ -4,6 +4,7 @@ import { assertMatchesOpenApi } from '../test/openapi.js'
 import { createApp } from './app.js'
 import { createInMemoryBookingStore } from './domain/bookings.js'
 import { createInMemoryMeetingTypeStore } from './domain/meeting-types.js'
+import type { TimeInterval } from './domain/slots.js'
 import type { MeetingType } from './generated/models.js'
 import { startServer } from './server.js'
 
@@ -12,6 +13,7 @@ type RunningServer = Awaited<ReturnType<typeof startServer>>
 type TestServerOptions = {
   now?: string
   meetingTypes?: MeetingType[]
+  bookings?: TimeInterval[]
 }
 
 const servers: RunningServer[] = []
@@ -28,13 +30,14 @@ async function startTestServer(options: TestServerOptions = {}) {
     store.create(item)
   }
 
-  const bookings = createInMemoryBookingStore()
+  const bookings = createInMemoryBookingStore(options.bookings)
   const now = () => new Date(options.now ?? defaultNow)
   const server = await startServer(0, createApp({ store, bookings, now }))
   servers.push(server)
 
   return {
     baseUrl: `http://127.0.0.1:${server.port}`,
+    bookings,
   }
 }
 
@@ -87,6 +90,14 @@ async function getSlots(baseUrl: string, id: string) {
   const parsed = await response.json()
   assertMatchesOpenApi('get', '/api/meeting-types/{id}/slots', response.status, parsed)
   return { status: response.status, body: parsed }
+}
+
+function slotStarts(
+  result: { body: { data: { days: { date: string; slots: { start: string }[] }[] } } },
+  date: string,
+) {
+  const day = result.body.data.days.find((item) => item.date === date)
+  return (day?.slots ?? []).map((slot) => slot.start)
 }
 
 describe('POST /api/bookings', () => {
@@ -459,8 +470,366 @@ describe('POST /api/bookings', () => {
     }
   })
 
+  it('возвращает 409 SLOT_CONFLICT при пересечении Бронирования 10:00–11:00 запросом 10:30–11:00 и не создаёт второе Бронирование', async () => {
+    const { baseUrl, bookings } = await startTestServer({
+      now: '2026-12-20T09:00:00Z',
+      meetingTypes: [
+        meetingType(),
+        meetingType({
+          id: 'hour-call',
+          name: 'Часовая встреча',
+          description: 'Встреча длительностью один час',
+          durationMinutes: 60,
+        }),
+      ],
+    })
+
+    const existing = await postBooking(
+      baseUrl,
+      bookingInput({
+        meetingTypeId: 'hour-call',
+        start: '2026-12-21T07:00:00Z',
+        guest: { name: 'Иван Иванов', email: 'ivan@example.com' },
+      }),
+    )
+    expect(existing.status).toBe(201)
+
+    const conflicting = await postBooking(
+      baseUrl,
+      bookingInput({
+        meetingTypeId: 'intro-call',
+        start: '2026-12-21T07:30:00Z',
+        guest: { name: 'Анна Петрова', email: 'anna.petrova@example.com' },
+      }),
+    )
+
+    expect(conflicting.status).toBe(409)
+    expect(conflicting.body).toEqual({
+      code: 'SLOT_CONFLICT',
+      message: 'Выбранное время уже занято. Выберите другой свободный слот',
+    })
+    expect(bookings.list()).toHaveLength(1)
+    expect(JSON.stringify(conflicting.body)).not.toContain('Иван Иванов')
+    expect(JSON.stringify(conflicting.body)).not.toContain('ivan@example.com')
+  })
+
+  it('запрещает полное совпадение, частичное пересечение, вложение и пересечение разных Типов встреч', async () => {
+    const { baseUrl, bookings } = await startTestServer({
+      now: '2026-12-20T09:00:00Z',
+      meetingTypes: [
+        meetingType(),
+        meetingType({
+          id: 'hour-call',
+          name: 'Часовая встреча',
+          description: 'Встреча длительностью один час',
+          durationMinutes: 60,
+        }),
+      ],
+    })
+
+    const existing = await postBooking(
+      baseUrl,
+      bookingInput({
+        meetingTypeId: 'hour-call',
+        start: '2026-12-21T07:00:00Z',
+        guest: { name: 'Иван Иванов', email: 'ivan@example.com' },
+      }),
+    )
+    expect(existing.status).toBe(201)
+
+    const cases = [
+      { label: 'полное совпадение', meetingTypeId: 'hour-call', start: '2026-12-21T07:00:00Z' },
+      {
+        label: 'частичное пересечение слева',
+        meetingTypeId: 'hour-call',
+        start: '2026-12-21T06:45:00Z',
+      },
+      {
+        label: 'частичное пересечение справа',
+        meetingTypeId: 'hour-call',
+        start: '2026-12-21T07:30:00Z',
+      },
+      {
+        label: 'вложение короткой встречи в длинную',
+        meetingTypeId: 'intro-call',
+        start: '2026-12-21T07:15:00Z',
+      },
+      {
+        label: 'пересечение Типов встреч разной длительности',
+        meetingTypeId: 'intro-call',
+        start: '2026-12-21T07:45:00Z',
+      },
+    ]
+
+    for (const testCase of cases) {
+      const result = await postBooking(
+        baseUrl,
+        bookingInput({
+          meetingTypeId: testCase.meetingTypeId,
+          start: testCase.start,
+          guest: { name: 'Анна Петрова', email: 'anna.petrova@example.com' },
+        }),
+      )
+
+      expect(result.status, testCase.label).toBe(409)
+      expect(result.body, testCase.label).toEqual({
+        code: 'SLOT_CONFLICT',
+        message: 'Выбранное время уже занято. Выберите другой свободный слот',
+      })
+    }
+
+    expect(bookings.list()).toHaveLength(1)
+  })
+
+  it('запрещает Бронирование, содержащее существующее Бронирование другого Типа встречи', async () => {
+    const { baseUrl, bookings } = await startTestServer({
+      now: '2026-12-20T09:00:00Z',
+      meetingTypes: [
+        meetingType(),
+        meetingType({
+          id: 'hour-call',
+          name: 'Часовая встреча',
+          description: 'Встреча длительностью один час',
+          durationMinutes: 60,
+        }),
+      ],
+    })
+
+    const existing = await postBooking(
+      baseUrl,
+      bookingInput({
+        meetingTypeId: 'intro-call',
+        start: '2026-12-21T09:15:00Z',
+        guest: { name: 'Иван Иванов', email: 'ivan@example.com' },
+      }),
+    )
+    expect(existing.status).toBe(201)
+
+    const containing = await postBooking(
+      baseUrl,
+      bookingInput({
+        meetingTypeId: 'hour-call',
+        start: '2026-12-21T09:00:00Z',
+        guest: { name: 'Анна Петрова', email: 'anna.petrova@example.com' },
+      }),
+    )
+
+    expect(containing.status).toBe(409)
+    expect(containing.body).toEqual({
+      code: 'SLOT_CONFLICT',
+      message: 'Выбранное время уже занято. Выберите другой свободный слот',
+    })
+    expect(bookings.list()).toHaveLength(1)
+  })
+
+  it('разрешает примыкание с обеих сторон', async () => {
+    const { baseUrl, bookings } = await startTestServer({
+      now: '2026-12-20T09:00:00Z',
+      meetingTypes: [
+        meetingType(),
+        meetingType({
+          id: 'hour-call',
+          name: 'Часовая встреча',
+          description: 'Встреча длительностью один час',
+          durationMinutes: 60,
+        }),
+      ],
+    })
+
+    const existing = await postBooking(
+      baseUrl,
+      bookingInput({
+        meetingTypeId: 'hour-call',
+        start: '2026-12-21T07:00:00Z',
+        guest: { name: 'Иван Иванов', email: 'ivan@example.com' },
+      }),
+    )
+    expect(existing.status).toBe(201)
+
+    const before = await postBooking(
+      baseUrl,
+      bookingInput({
+        meetingTypeId: 'hour-call',
+        start: '2026-12-21T06:00:00Z',
+        guest: { name: 'Анна Петрова', email: 'anna.petrova@example.com' },
+      }),
+    )
+    expect(before.status).toBe(201)
+    expect(before.body.data.end).toBe('2026-12-21T07:00:00Z')
+
+    const after = await postBooking(
+      baseUrl,
+      bookingInput({
+        meetingTypeId: 'intro-call',
+        start: '2026-12-21T08:00:00Z',
+        guest: { name: 'Мария Смирнова', email: 'maria@example.com' },
+      }),
+    )
+    expect(after.status).toBe(201)
+    expect(after.body.data.start).toBe('2026-12-21T08:00:00Z')
+    expect(bookings.list()).toHaveLength(3)
+  })
+
+  it('атомарно создаёт ровно одно Бронирование при двух одновременных запросах на один Слот', async () => {
+    const { baseUrl, bookings } = await startTestServer({ now: '2026-12-20T09:00:00Z' })
+
+    const results = await Promise.all([
+      postBooking(
+        baseUrl,
+        bookingInput({ guest: { name: 'Анна Петрова', email: 'anna@example.com' } }),
+      ),
+      postBooking(
+        baseUrl,
+        bookingInput({ guest: { name: 'Мария Смирнова', email: 'maria@example.com' } }),
+      ),
+    ])
+
+    const created = results.filter((result) => result.status === 201)
+    const conflicts = results.filter((result) => result.status === 409)
+    expect(created).toHaveLength(1)
+    expect(conflicts).toHaveLength(1)
+    expect(conflicts[0].body).toEqual({
+      code: 'SLOT_CONFLICT',
+      message: 'Выбранное время уже занято. Выберите другой свободный слот',
+    })
+    expect(bookings.list()).toHaveLength(1)
+  })
+
+  it('атомарно создаёт ровно одно Бронирование при одновременных запросах разных Типов встреч на пересекающиеся интервалы', async () => {
+    const { baseUrl, bookings } = await startTestServer({
+      now: '2026-12-20T09:00:00Z',
+      meetingTypes: [
+        meetingType(),
+        meetingType({
+          id: 'hour-call',
+          name: 'Часовая встреча',
+          description: 'Встреча длительностью один час',
+          durationMinutes: 60,
+        }),
+      ],
+    })
+
+    const results = await Promise.all([
+      postBooking(
+        baseUrl,
+        bookingInput({ meetingTypeId: 'intro-call', start: '2026-12-21T07:00:00Z' }),
+      ),
+      postBooking(
+        baseUrl,
+        bookingInput({ meetingTypeId: 'hour-call', start: '2026-12-21T07:15:00Z' }),
+      ),
+    ])
+
+    const created = results.filter((result) => result.status === 201)
+    const conflicts = results.filter((result) => result.status === 409)
+    expect(created).toHaveLength(1)
+    expect(conflicts).toHaveLength(1)
+    expect(conflicts[0].body).toEqual({
+      code: 'SLOT_CONFLICT',
+      message: 'Выбранное время уже занято. Выберите другой свободный слот',
+    })
+
+    const overlap = await postBooking(baseUrl, bookingInput({ start: '2026-12-21T07:15:00Z' }))
+    expect(overlap.status).toBe(409)
+    expect(bookings.list()).toHaveLength(1)
+  })
+
+  it('убирает из календаря пересекающиеся Слоты для всех Типов встреч и оставляет примыкающие', async () => {
+    const { baseUrl } = await startTestServer({
+      now: '2026-12-20T09:00:00Z',
+      meetingTypes: [
+        meetingType(),
+        meetingType({
+          id: 'hour-call',
+          name: 'Часовая встреча',
+          description: 'Встреча длительностью один час',
+          durationMinutes: 60,
+        }),
+        meetingType({
+          id: 'short-call',
+          name: 'Короткий звонок',
+          description: 'Пятнадцатиминутный звонок',
+          durationMinutes: 15,
+        }),
+      ],
+    })
+
+    const created = await postBooking(
+      baseUrl,
+      bookingInput({
+        meetingTypeId: 'hour-call',
+        start: '2026-12-21T07:00:00Z',
+        guest: { name: 'Иван Иванов', email: 'ivan@example.com' },
+      }),
+    )
+    expect(created.status).toBe(201)
+
+    const introStarts = slotStarts(await getSlots(baseUrl, 'intro-call'), '2026-12-21')
+    expect(introStarts).toContain('2026-12-21T06:30:00Z')
+    expect(introStarts).toContain('2026-12-21T08:00:00Z')
+    for (const start of [
+      '2026-12-21T06:45:00Z',
+      '2026-12-21T07:00:00Z',
+      '2026-12-21T07:15:00Z',
+      '2026-12-21T07:30:00Z',
+      '2026-12-21T07:45:00Z',
+    ]) {
+      expect(introStarts).not.toContain(start)
+    }
+
+    const hourStarts = slotStarts(await getSlots(baseUrl, 'hour-call'), '2026-12-21')
+    expect(hourStarts).toContain('2026-12-21T06:00:00Z')
+    expect(hourStarts).toContain('2026-12-21T08:00:00Z')
+    expect(hourStarts).toContain('2026-12-21T08:15:00Z')
+    for (const start of [
+      '2026-12-21T06:15:00Z',
+      '2026-12-21T07:00:00Z',
+      '2026-12-21T07:30:00Z',
+      '2026-12-21T07:45:00Z',
+    ]) {
+      expect(hourStarts).not.toContain(start)
+    }
+
+    const shortStarts = slotStarts(await getSlots(baseUrl, 'short-call'), '2026-12-21')
+    expect(shortStarts).toContain('2026-12-21T06:45:00Z')
+    expect(shortStarts).toContain('2026-12-21T08:00:00Z')
+    for (const start of ['2026-12-21T07:00:00Z', '2026-12-21T07:15:00Z', '2026-12-21T07:45:00Z']) {
+      expect(shortStarts).not.toContain(start)
+    }
+
+    const second = await postBooking(
+      baseUrl,
+      bookingInput({
+        meetingTypeId: 'intro-call',
+        start: '2026-12-21T09:00:00Z',
+        guest: { name: 'Мария Смирнова', email: 'maria@example.com' },
+      }),
+    )
+    expect(second.status).toBe(201)
+
+    const introAfter = slotStarts(await getSlots(baseUrl, 'intro-call'), '2026-12-21')
+    expect(introAfter).toContain('2026-12-21T08:30:00Z')
+    expect(introAfter).toContain('2026-12-21T09:30:00Z')
+    expect(introAfter).not.toContain('2026-12-21T09:00:00Z')
+    expect(introAfter).not.toContain('2026-12-21T09:15:00Z')
+
+    const hourAfter = slotStarts(await getSlots(baseUrl, 'hour-call'), '2026-12-21')
+    expect(hourAfter).toContain('2026-12-21T08:00:00Z')
+    expect(hourAfter).toContain('2026-12-21T09:30:00Z')
+    expect(hourAfter).not.toContain('2026-12-21T08:30:00Z')
+    expect(hourAfter).not.toContain('2026-12-21T09:00:00Z')
+  })
+
   it('соблюдает приоритет всех проверок', async () => {
-    const { baseUrl } = await startTestServer({ now: '2026-12-20T09:01:00Z' })
+    const { baseUrl } = await startTestServer({
+      now: '2026-12-20T09:01:00Z',
+      bookings: [
+        {
+          start: new Date('2026-12-19T00:00:00Z'),
+          end: new Date('2026-12-23T00:00:00Z'),
+        },
+      ],
+    })
 
     const invalidJson = await postRawBooking(baseUrl, '{')
     expect(invalidJson.status).toBe(400)
@@ -506,6 +875,14 @@ describe('POST /api/bookings', () => {
     expect(gridBeforePast.body.code).toBe('SLOT_NOT_ON_GRID')
 
     const past = await postBooking(baseUrl, bookingInput({ start: '2026-12-20T08:45:00Z' }))
+    expect(past.status).toBe(422)
     expect(past.body.code).toBe('SLOT_IN_PAST')
+
+    const conflict = await postBooking(baseUrl, bookingInput({ start: '2026-12-21T07:00:00Z' }))
+    expect(conflict.status).toBe(409)
+    expect(conflict.body).toEqual({
+      code: 'SLOT_CONFLICT',
+      message: 'Выбранное время уже занято. Выберите другой свободный слот',
+    })
   })
 })

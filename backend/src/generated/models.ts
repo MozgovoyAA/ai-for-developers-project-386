@@ -86,6 +86,7 @@ export const ErrorCode = {
   SLOT_OUTSIDE_WORKING_HOURS: 'SLOT_OUTSIDE_WORKING_HOURS',
   SLOT_NOT_ON_GRID: 'SLOT_NOT_ON_GRID',
   SLOT_IN_PAST: 'SLOT_IN_PAST',
+  SLOT_CONFLICT: 'SLOT_CONFLICT',
 } as const
 
 export type ErrorResponseFields = { [key: string]: string }
