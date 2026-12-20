@@ -40,7 +40,7 @@
 - React-правила линтера применяются только к `frontend/` (см. `.oxlintrc.json`).
 - Backend ESM: относительные импорты с расширением `.js`. `frontend/postcss.config.cjs` остаётся `.cjs`.
 - Тесты backend поднимают реальный сервер на порту 0 (`startServer(0)`).
-- Коммиты: Conventional Commits, описание на английском (`feat: add call types list`). В CI формат коммитов пока не проверяется.
+- Коммиты: Conventional Commits, описание на английском (`feat: add call types list (#8)`). Коммит реализации ссылается на тикет, который закрывает. В CI формат коммитов пока не проверяется.
 - CI (`ci.yml`) запускается на push во все ветки: `mise run install`, затем `mise run check`.
 - `[settings] experimental = true` в `mise.toml` нужен для `[daemons]`.
 - Vite слушает `127.0.0.1` со `strictPort`. Не возвращай `localhost`: на macOS он резолвится в `::1`, и `mise daemons start` зависает.
