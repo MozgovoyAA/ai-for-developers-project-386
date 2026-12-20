@@ -1,0 +1,159 @@
+import type { ZodType } from 'zod'
+
+import type { ErrorResponse } from '../generated/models.js'
+
+export const validationMessages = {
+  invalidJson: 'Тело запроса должно быть корректным JSON',
+  validationError: 'Проверьте правильность заполнения полей',
+  required: 'Поле обязательно для заполнения',
+  invalidType: 'Некорректный тип значения',
+  invalidFormat: 'Поле имеет неверный формат',
+  invalidValue: 'Некорректное значение поля',
+  meetingTypeAlreadyExists: 'Тип встречи с таким id уже существует',
+} as const
+
+type ValidationIssue = {
+  code: string
+  path: PropertyKey[]
+  origin?: string
+  minimum?: number
+  maximum?: number
+}
+
+type ValidationOutcome<T> = { ok: true; data: T } | { ok: false; error: ErrorResponse }
+
+export function createErrorResponse(
+  code: ErrorResponse['code'],
+  message: string,
+  fields?: Record<string, string>,
+): ErrorResponse {
+  return fields ? { code, message, fields } : { code, message }
+}
+
+export function parseJsonBody(rawBody: string): ValidationOutcome<unknown> {
+  if (rawBody.trim() === '') {
+    return {
+      ok: false,
+      error: createErrorResponse('INVALID_JSON', validationMessages.invalidJson),
+    }
+  }
+
+  try {
+    return { ok: true, data: JSON.parse(rawBody) }
+  } catch {
+    return {
+      ok: false,
+      error: createErrorResponse('INVALID_JSON', validationMessages.invalidJson),
+    }
+  }
+}
+
+export function validateRequestBody<T>(
+  schema: ZodType<T>,
+  value: unknown,
+  options: { trimFields?: readonly string[] } = {},
+): ValidationOutcome<T> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return {
+      ok: false,
+      error: createErrorResponse('VALIDATION_ERROR', validationMessages.validationError),
+    }
+  }
+
+  const preparedValue = prepareObject(value as Record<string, unknown>, options.trimFields)
+  const result = schema.safeParse(preparedValue)
+
+  if (result.success) {
+    return { ok: true, data: result.data }
+  }
+
+  const fields = mapIssues(result.error.issues as ValidationIssue[], preparedValue)
+  if (Object.keys(fields).length === 0) {
+    return {
+      ok: false,
+      error: createErrorResponse('VALIDATION_ERROR', validationMessages.validationError),
+    }
+  }
+
+  return {
+    ok: false,
+    error: createErrorResponse('VALIDATION_ERROR', validationMessages.validationError, fields),
+  }
+}
+
+function prepareObject(value: Record<string, unknown>, trimFields?: readonly string[]) {
+  if (!trimFields || trimFields.length === 0) {
+    return value
+  }
+
+  const prepared = { ...value }
+  for (const field of trimFields) {
+    const fieldValue = prepared[field]
+    if (typeof fieldValue === 'string') {
+      prepared[field] = fieldValue.trim()
+    }
+  }
+  return prepared
+}
+
+function mapIssues(issues: ValidationIssue[], input: Record<string, unknown>) {
+  const fields = new Map<string, { priority: number; message: string }>()
+
+  for (const issue of issues) {
+    const field = issue.path.map(String).join('.')
+    if (field === '') {
+      continue
+    }
+
+    const isMissing =
+      issue.code === 'invalid_type' && getValueAtPath(input, issue.path) === undefined
+    const priority = isMissing ? 0 : issue.code === 'invalid_type' ? 1 : 2
+    const message = fieldMessage(issue, isMissing)
+    const existing = fields.get(field)
+
+    if (!existing || priority < existing.priority) {
+      fields.set(field, { priority, message })
+    }
+  }
+
+  return Object.fromEntries([...fields].map(([field, { message }]) => [field, message]))
+}
+
+function getValueAtPath(value: unknown, path: PropertyKey[]): unknown {
+  let current: unknown = value
+  for (const segment of path) {
+    if (typeof current !== 'object' || current === null) {
+      return undefined
+    }
+    current = (current as Record<PropertyKey, unknown>)[segment]
+  }
+  return current
+}
+
+function fieldMessage(issue: ValidationIssue, isMissing: boolean) {
+  if (isMissing) {
+    return validationMessages.required
+  }
+
+  if (issue.code === 'invalid_type') {
+    return validationMessages.invalidType
+  }
+
+  if (issue.code === 'too_small') {
+    return issue.origin === 'string'
+      ? `Длина поля должна быть не меньше ${issue.minimum} символов`
+      : `Значение должно быть не меньше ${issue.minimum}`
+  }
+
+  if (issue.code === 'too_big') {
+    return issue.origin === 'string'
+      ? `Длина поля должна быть не больше ${issue.maximum} символов`
+      : `Значение должно быть не больше ${issue.maximum}`
+  }
+
+  if (issue.code === 'invalid_format') {
+    return validationMessages.invalidFormat
+  }
+
+  return validationMessages.invalidValue
+}
