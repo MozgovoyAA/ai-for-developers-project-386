@@ -1,7 +1,10 @@
 import { serve } from '@hono/node-server'
-import app from './app.js'
+import type { Hono } from 'hono'
 
-export function startServer(port: number) {
+import type { AppEnv } from './app-env.js'
+import defaultApp from './app.js'
+
+export function startServer(port: number, app: Hono<AppEnv> = defaultApp) {
   return new Promise<{ port: number; close: () => Promise<void> }>((resolve, reject) => {
     const server = serve({ fetch: app.fetch, port }, (info) => {
       server.removeListener('error', reject)
