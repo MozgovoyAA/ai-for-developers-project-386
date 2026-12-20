@@ -5,12 +5,16 @@
  * OpenAPI spec version: 0.0.0
  */
 
+export * from './booking.ts'
+export * from './bookingDataResponse.ts'
 export * from './bookingWindow.ts'
 export * from './calendarDay.ts'
+export * from './createBookingRequest.ts'
 export * from './createMeetingTypeRequest.ts'
 export * from './errorCode.ts'
 export * from './errorResponse.ts'
 export * from './errorResponseFields.ts'
+export * from './guest.ts'
 export * from './meetingType.ts'
 export * from './meetingTypeDataResponse.ts'
 export * from './meetingTypeListResponse.ts'

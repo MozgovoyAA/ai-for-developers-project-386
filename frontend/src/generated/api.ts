@@ -5,6 +5,8 @@
  * OpenAPI spec version: 0.0.0
  */
 import type {
+  BookingDataResponse,
+  CreateBookingRequest,
   CreateMeetingTypeRequest,
   ErrorResponse,
   MeetingTypeDataResponse,
@@ -45,6 +47,59 @@ const getHeaders = (
     RequestInit['headers'],
     Record<string, unknown>
   >
+}
+
+const jsonRequestOptions = <Method extends string>(
+  method: Method,
+  body: unknown,
+  headers: globalThis.Parameters<typeof getHeaders>[number],
+) => ({
+  method,
+  headers: getHeaders({ 'Content-Type': 'application/json' }, headers),
+  body: JSON.stringify(body),
+})
+
+export type createBookingResponse201 = {
+  data: BookingDataResponse
+  status: 201
+}
+
+export type createBookingResponse400 = {
+  data: ErrorResponse
+  status: 400
+}
+
+export type createBookingResponse422 = {
+  data: ErrorResponse
+  status: 422
+}
+
+export type createBookingResponseSuccess = createBookingResponse201 & {
+  headers: Headers
+}
+export type createBookingResponseError = (createBookingResponse400 | createBookingResponse422) & {
+  headers: Headers
+}
+
+export type createBookingResponse = createBookingResponseSuccess | createBookingResponseError
+
+export const getCreateBookingUrl = () => {
+  return `/api/bookings`
+}
+
+export const createBooking = async (
+  createBookingRequest: CreateBookingRequest,
+  options?: RequestInit,
+): Promise<createBookingResponse> => {
+  const res = await fetch(getCreateBookingUrl(), {
+    ...options,
+    ...jsonRequestOptions('POST', createBookingRequest, options?.headers),
+  })
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text()
+
+  const data: createBookingResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as createBookingResponse
 }
 
 export type createMeetingTypeResponse201 = {
@@ -92,9 +147,7 @@ export const createMeetingType = async (
 ): Promise<createMeetingTypeResponse> => {
   const res = await fetch(getCreateMeetingTypeUrl(), {
     ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(createMeetingTypeRequest),
+    ...jsonRequestOptions('POST', createMeetingTypeRequest, options?.headers),
   })
 
   const body = [204, 205, 304].includes(res.status) ? null : await res.text()

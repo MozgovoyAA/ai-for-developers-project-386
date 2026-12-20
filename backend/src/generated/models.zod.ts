@@ -6,6 +6,42 @@
  */
 import * as zod from 'zod'
 
+export const createBookingBodyGuestNameMin = 1
+export const createBookingBodyGuestNameMax = 100
+
+export const createBookingBodyGuestEmailMax = 254
+
+export const CreateBookingBody = zod.object({
+  meetingTypeId: zod.string(),
+  start: zod.iso.datetime({ offset: true }),
+  guest: zod.object({
+    name: zod.string().min(createBookingBodyGuestNameMin).max(createBookingBodyGuestNameMax),
+    email: zod.email().max(createBookingBodyGuestEmailMax),
+  }),
+})
+
+export const createBookingResponseDataGuestNameMin = 1
+export const createBookingResponseDataGuestNameMax = 100
+
+export const createBookingResponseDataGuestEmailMax = 254
+
+export const CreateBookingResponse = zod.object({
+  data: zod.object({
+    id: zod.string(),
+    meetingTypeId: zod.string(),
+    start: zod.iso.datetime({ offset: true }),
+    end: zod.iso.datetime({ offset: true }),
+    guest: zod.object({
+      name: zod
+        .string()
+        .min(createBookingResponseDataGuestNameMin)
+        .max(createBookingResponseDataGuestNameMax),
+      email: zod.email().max(createBookingResponseDataGuestEmailMax),
+    }),
+    createdAt: zod.iso.datetime({ offset: true }),
+  }),
+})
+
 export const createMeetingTypeBodyIdMin = 1
 export const createMeetingTypeBodyIdMax = 64
 

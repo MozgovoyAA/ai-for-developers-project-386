@@ -6,8 +6,13 @@
  */
 import type { Context, Env } from 'hono'
 
-import type { CreateMeetingTypeRequest } from './models.js'
+import type { CreateBookingRequest, CreateMeetingTypeRequest } from './models.js'
 
+export type CreateBookingContext<E extends Env = any> = Context<
+  E,
+  '/api/bookings',
+  { in: { json: CreateBookingRequest }; out: { json: CreateBookingRequest } }
+>
 export type CreateMeetingTypeContext<E extends Env = any> = Context<
   E,
   '/api/meeting-types',

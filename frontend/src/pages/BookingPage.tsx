@@ -1,10 +1,23 @@
-import { Alert, Anchor, Button, Card, Group, Loader, Stack, Text, Title } from '@mantine/core'
-import { useEffect, useState } from 'react'
+import {
+  Alert,
+  Anchor,
+  Box,
+  Button,
+  Card,
+  Group,
+  Loader,
+  Stack,
+  Text,
+  TextInput,
+  Title,
+} from '@mantine/core'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
+import { z } from 'zod'
 
-import { ApiError, getMeetingTypeSlots, listMeetingTypes } from '../api/client'
+import { ApiError, createBooking, getMeetingTypeSlots, listMeetingTypes } from '../api/client'
 import { CenteredPage } from '../components/CenteredPage'
-import type { MeetingType, SlotsCalendar } from '../generated/models'
+import type { Booking, MeetingType, SlotsCalendar } from '../generated/models'
 
 type LoadState =
   | { status: 'loading' }
@@ -17,7 +30,20 @@ type SlotsLoadState =
   | { status: 'error'; message: string }
   | { status: 'success'; calendar: SlotsCalendar }
 
+type SelectedSlot = {
+  date: string
+  start: string
+  end: string
+  timeZone: string
+}
+
+type GuestFieldErrors = {
+  name?: string
+  email?: string
+}
+
 const timeFormatters = new Map<string, Intl.DateTimeFormat>()
+const emailValidator = z.email()
 
 function getTimeFormatter(timeZone: string) {
   let formatter = timeFormatters.get(timeZone)
@@ -38,12 +64,40 @@ function formatSlotRange(slot: { start: string; end: string }, timeZone: string)
   return `${formatter.format(new Date(slot.start))}–${formatter.format(new Date(slot.end))}`
 }
 
+function validateGuest(name: string, email: string): GuestFieldErrors {
+  const errors: GuestFieldErrors = {}
+
+  if (name.length === 0) {
+    errors.name = 'Поле обязательно для заполнения'
+  } else if (name.length > 100) {
+    errors.name = 'Длина поля должна быть не больше 100 символов'
+  }
+
+  if (email.length === 0) {
+    errors.email = 'Поле обязательно для заполнения'
+  } else if (email.length > 254) {
+    errors.email = 'Длина поля должна быть не больше 254 символов'
+  } else if (!emailValidator.safeParse(email).success) {
+    errors.email = 'Поле имеет неверный формат'
+  }
+
+  return errors
+}
+
 export function BookingPage() {
   const [state, setState] = useState<LoadState>({ status: 'loading' })
   const [reloadKey, setReloadKey] = useState(0)
   const [selectedMeetingTypeId, setSelectedMeetingTypeId] = useState<string | null>(null)
   const [slotsState, setSlotsState] = useState<SlotsLoadState>({ status: 'idle' })
   const [slotsReloadKey, setSlotsReloadKey] = useState(0)
+  const [selectedSlot, setSelectedSlot] = useState<SelectedSlot | null>(null)
+  const [guestName, setGuestName] = useState('')
+  const [guestEmail, setGuestEmail] = useState('')
+  const [fieldErrors, setFieldErrors] = useState<GuestFieldErrors>({})
+  const [formError, setFormError] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState(false)
+  const [createdBooking, setCreatedBooking] = useState<Booking | null>(null)
+  const submittingRef = useRef(false)
 
   useEffect(() => {
     let active = true
@@ -103,6 +157,69 @@ export function BookingPage() {
       ? state.meetingTypes.find((meetingType) => meetingType.id === selectedMeetingTypeId)
       : undefined
 
+  function selectMeetingType(meetingTypeId: string) {
+    setSelectedMeetingTypeId(meetingTypeId)
+    setSelectedSlot(null)
+    setCreatedBooking(null)
+    setFieldErrors({})
+    setFormError(null)
+  }
+
+  function selectSlot(date: string, slot: { start: string; end: string }, timeZone: string) {
+    setSelectedSlot({ date, start: slot.start, end: slot.end, timeZone })
+    setCreatedBooking(null)
+    setFieldErrors({})
+    setFormError(null)
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (submittingRef.current || !selectedSlot || !selectedMeetingTypeId) {
+      return
+    }
+
+    const name = guestName.trim()
+    const email = guestEmail.trim()
+    const errors = validateGuest(name, email)
+    setFieldErrors(errors)
+    setFormError(null)
+    if (errors.name || errors.email) {
+      return
+    }
+
+    submittingRef.current = true
+    setSubmitting(true)
+
+    try {
+      const booking = await createBooking({
+        meetingTypeId: selectedMeetingTypeId,
+        start: selectedSlot.start,
+        guest: {
+          name,
+          email,
+        },
+      })
+      setCreatedBooking(booking)
+      setSelectedSlot(null)
+      setFieldErrors({})
+    } catch (error: unknown) {
+      if (error instanceof ApiError) {
+        setFormError(error.message)
+        if (error.fields) {
+          setFieldErrors({
+            name: error.fields['guest.name'] ?? error.fields.name,
+            email: error.fields['guest.email'] ?? error.fields.email,
+          })
+        }
+      } else {
+        setFormError('Не удалось создать Бронирование')
+      }
+    } finally {
+      submittingRef.current = false
+      setSubmitting(false)
+    }
+  }
+
   return (
     <CenteredPage>
       <Stack gap="lg" w="100%">
@@ -153,7 +270,7 @@ export function BookingPage() {
                       size="sm"
                       aria-label={`Выбрать «${meetingType.name}»`}
                       aria-pressed={selected}
-                      onClick={() => setSelectedMeetingTypeId(meetingType.id)}
+                      onClick={() => selectMeetingType(meetingType.id)}
                       style={{ alignSelf: 'flex-start' }}
                     >
                       Выбрать
@@ -229,21 +346,26 @@ export function BookingPage() {
                             gap="xs"
                             style={{ listStyle: 'none', padding: 0, margin: 0 }}
                           >
-                            {day.slots.map((slot) => (
-                              <Text
-                                component="li"
-                                key={`${slot.start}-${slot.end}`}
-                                size="sm"
-                                px="sm"
-                                py={4}
-                                style={{
-                                  border: '1px solid var(--mantine-color-gray-4)',
-                                  borderRadius: 'var(--mantine-radius-sm)',
-                                }}
-                              >
-                                {formatSlotRange(slot, slotsState.calendar.timeZone)}
-                              </Text>
-                            ))}
+                            {day.slots.map((slot) => {
+                              const selected =
+                                selectedSlot?.date === day.date &&
+                                selectedSlot.start === slot.start &&
+                                selectedSlot.end === slot.end
+                              return (
+                                <li key={`${slot.start}-${slot.end}`}>
+                                  <Button
+                                    size="xs"
+                                    variant={selected ? 'filled' : 'light'}
+                                    aria-pressed={selected}
+                                    onClick={() =>
+                                      selectSlot(day.date, slot, slotsState.calendar.timeZone)
+                                    }
+                                  >
+                                    {formatSlotRange(slot, slotsState.calendar.timeZone)}
+                                  </Button>
+                                </li>
+                              )
+                            })}
                           </Group>
                         )}
                       </Stack>
@@ -253,6 +375,63 @@ export function BookingPage() {
               </Stack>
             )}
           </Stack>
+        )}
+
+        {selectedSlot && !createdBooking && (
+          <Box component="form" aria-label="Бронирование слота" onSubmit={handleSubmit} noValidate>
+            <Stack gap="md">
+              <Stack gap={4}>
+                <Title order={2} size="h3">
+                  Данные Гостя
+                </Title>
+                <Text size="sm" c="dimmed">
+                  Выбранный слот: {selectedSlot.date},{' '}
+                  {formatSlotRange(
+                    { start: selectedSlot.start, end: selectedSlot.end },
+                    selectedSlot.timeZone,
+                  )}{' '}
+                  ({selectedSlot.timeZone})
+                </Text>
+              </Stack>
+              <TextInput
+                label="Имя"
+                value={guestName}
+                onChange={(event) => setGuestName(event.currentTarget.value)}
+                error={fieldErrors.name}
+              />
+              <TextInput
+                label="Email"
+                value={guestEmail}
+                onChange={(event) => setGuestEmail(event.currentTarget.value)}
+                error={fieldErrors.email}
+              />
+              {formError && (
+                <Alert color="red" role="alert">
+                  <Text size="sm">{formError}</Text>
+                </Alert>
+              )}
+              <Button type="submit" loading={submitting} disabled={submitting}>
+                Забронировать
+              </Button>
+            </Stack>
+          </Box>
+        )}
+
+        {createdBooking && (
+          <Alert color="green" role="status" title="Бронирование успешно создано">
+            <Stack gap={4}>
+              <Text size="sm">
+                Гость: {createdBooking.guest.name} ({createdBooking.guest.email})
+              </Text>
+              <Text size="sm">
+                Время:{' '}
+                {formatSlotRange(
+                  { start: createdBooking.start, end: createdBooking.end },
+                  slotsState.status === 'success' ? slotsState.calendar.timeZone : 'Europe/Moscow',
+                )}
+              </Text>
+            </Stack>
+          </Alert>
         )}
 
         <Anchor component={Link} to="/" ta="center">

@@ -22,8 +22,56 @@ export type SlotsCalendar = {
   days: CalendarDay[]
 }
 
+export type SlotViolation =
+  | 'SLOT_OUTSIDE_WINDOW'
+  | 'SLOT_OUTSIDE_WORKING_HOURS'
+  | 'SLOT_NOT_ON_GRID'
+  | 'SLOT_IN_PAST'
+
 export function intervalsOverlap(left: TimeInterval, right: TimeInterval) {
   return left.start.getTime() < right.end.getTime() && right.start.getTime() < left.end.getTime()
+}
+
+export function findSlotViolation(params: {
+  start: Date
+  durationMinutes: number
+  now: Date
+  schedule: ScheduleConfig
+}): SlotViolation | null {
+  const { start, durationMinutes, now, schedule } = params
+  const { timeZone, workingHours, slotGrid, bookingWindowDays } = schedule
+
+  const windowStartDate = localDateInTimeZone(now, timeZone)
+  const windowEndDate = addDays(windowStartDate, bookingWindowDays)
+  const windowStart = localDateTimeToUtc(windowStartDate, 0, timeZone)
+  const windowEnd = localDateTimeToUtc(windowEndDate, 0, timeZone)
+  const startMilliseconds = start.getTime()
+
+  if (startMilliseconds < windowStart.getTime() || startMilliseconds >= windowEnd.getTime()) {
+    return 'SLOT_OUTSIDE_WINDOW'
+  }
+
+  const startDate = localDateInTimeZone(start, timeZone)
+  const workingStart = localDateTimeToUtc(startDate, workingHours.startMinutes, timeZone)
+  const workingEnd = localDateTimeToUtc(startDate, workingHours.endMinutes, timeZone)
+  const endMilliseconds = startMilliseconds + durationMinutes * 60 * 1000
+
+  if (startMilliseconds < workingStart.getTime() || endMilliseconds > workingEnd.getTime()) {
+    return 'SLOT_OUTSIDE_WORKING_HOURS'
+  }
+
+  const gridStart = localDateTimeToUtc(startDate, slotGrid.startMinutes, timeZone)
+  const stepMilliseconds = slotGrid.stepMinutes * 60 * 1000
+  const gridOffset = startMilliseconds - gridStart.getTime()
+  if (gridOffset < 0 || gridOffset % stepMilliseconds !== 0) {
+    return 'SLOT_NOT_ON_GRID'
+  }
+
+  if (startMilliseconds <= now.getTime()) {
+    return 'SLOT_IN_PAST'
+  }
+
+  return null
 }
 
 export function buildSlotsCalendar(params: {

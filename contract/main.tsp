@@ -12,6 +12,10 @@ enum ErrorCode {
   VALIDATION_ERROR,
   MEETING_TYPE_ALREADY_EXISTS,
   MEETING_TYPE_NOT_FOUND,
+  SLOT_OUTSIDE_WINDOW,
+  SLOT_OUTSIDE_WORKING_HOURS,
+  SLOT_NOT_ON_GRID,
+  SLOT_IN_PAST,
 }
 
 model ErrorResponse {
@@ -96,6 +100,35 @@ model SlotsCalendarResponse {
   data: SlotsCalendar;
 }
 
+model Guest {
+  @minLength(1)
+  @maxLength(100)
+  name: string;
+
+  @maxLength(254)
+  @format("email")
+  email: string;
+}
+
+model Booking {
+  id: string;
+  meetingTypeId: string;
+  start: utcDateTime;
+  end: utcDateTime;
+  guest: Guest;
+  createdAt: utcDateTime;
+}
+
+model CreateBookingRequest {
+  meetingTypeId: string;
+  start: utcDateTime;
+  guest: Guest;
+}
+
+model BookingDataResponse {
+  data: Booking;
+}
+
 @route("/api/meeting-types")
 @tag("MeetingTypes")
 interface MeetingTypes {
@@ -136,6 +169,26 @@ interface MeetingTypes {
       }
     | {
         @statusCode statusCode: 404;
+        @body body: ErrorResponse;
+      };
+}
+
+@route("/api/bookings")
+@tag("Bookings")
+interface Bookings {
+  @post
+  @operationId("createBooking")
+  createBooking(@body body: CreateBookingRequest):
+    | {
+        @statusCode statusCode: 201;
+        @body body: BookingDataResponse;
+      }
+    | {
+        @statusCode statusCode: 400;
+        @body body: ErrorResponse;
+      }
+    | {
+        @statusCode statusCode: 422;
         @body body: ErrorResponse;
       };
 }

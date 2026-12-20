@@ -8,6 +8,7 @@ import AppRoutes from './AppRoutes'
 import { listMeetingTypes } from './generated/api'
 
 vi.mock('./generated/api', () => ({
+  createBooking: vi.fn(),
   createMeetingType: vi.fn(),
   getMeetingTypeSlots: vi.fn(),
   listMeetingTypes: vi.fn(),

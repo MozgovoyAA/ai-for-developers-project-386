@@ -92,3 +92,31 @@ export function formatUtcDateTime(instant: Date): string {
   const iso = instant.toISOString()
   return iso.endsWith('.000Z') ? `${iso.slice(0, -5)}Z` : iso
 }
+
+const utcDateTimePattern = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?Z$/
+
+export function parseUtcDateTime(value: string): Date | null {
+  const match = utcDateTimePattern.exec(value)
+  if (!match) {
+    return null
+  }
+
+  const [, year, month, day, hour, minute, second] = match.map(Number)
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) {
+    return null
+  }
+
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day ||
+    date.getUTCHours() !== hour ||
+    date.getUTCMinutes() !== minute ||
+    date.getUTCSeconds() !== second
+  ) {
+    return null
+  }
+
+  return date
+}
