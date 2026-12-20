@@ -1,67 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 import { assertMatchesOpenApi } from '../test/openapi.js'
-import { createApp } from './app.js'
-import { createInMemoryBookingStore } from './domain/bookings.js'
-import { createInMemoryMeetingTypeStore } from './domain/meeting-types.js'
-import type { TimeInterval } from './domain/slots.js'
-import type { MeetingType } from './generated/models.js'
-import { startServer } from './server.js'
-
-type RunningServer = Awaited<ReturnType<typeof startServer>>
-
-type TestServerOptions = {
-  now?: string
-  meetingTypes?: MeetingType[]
-  bookings?: TimeInterval[]
-}
-
-const servers: RunningServer[] = []
-const defaultNow = '2026-12-20T09:00:00Z'
-
-afterEach(async () => {
-  await Promise.all(servers.splice(0).map((server) => server.close()))
-})
-
-async function startTestServer(options: TestServerOptions = {}) {
-  const store = createInMemoryMeetingTypeStore()
-  const meetingTypes = options.meetingTypes ?? [meetingType()]
-  for (const item of meetingTypes) {
-    store.create(item)
-  }
-
-  const bookings = createInMemoryBookingStore(options.bookings)
-  const now = () => new Date(options.now ?? defaultNow)
-  const server = await startServer(0, createApp({ store, bookings, now }))
-  servers.push(server)
-
-  return {
-    baseUrl: `http://127.0.0.1:${server.port}`,
-    bookings,
-  }
-}
-
-function meetingType(overrides: Partial<MeetingType> = {}): MeetingType {
-  return {
-    id: 'intro-call',
-    name: 'Знакомство',
-    description: 'Короткий звонок для знакомства',
-    durationMinutes: 30,
-    ...overrides,
-  }
-}
-
-function bookingInput(overrides: Record<string, unknown> = {}) {
-  return {
-    meetingTypeId: 'intro-call',
-    start: '2026-12-21T09:00:00Z',
-    guest: {
-      name: '  Анна Петрова  ',
-      email: '  anna.petrova@example.com  ',
-    },
-    ...overrides,
-  }
-}
+import { bookingInput, getSlots, meetingType, startTestServer } from '../test/support.js'
 
 async function postBooking(baseUrl: string, body: unknown) {
   const response = await fetch(`${baseUrl}/api/bookings`, {
@@ -82,13 +22,6 @@ async function postRawBooking(baseUrl: string, rawBody: string) {
   })
   const parsed = await response.json()
   assertMatchesOpenApi('post', '/api/bookings', response.status, parsed)
-  return { status: response.status, body: parsed }
-}
-
-async function getSlots(baseUrl: string, id: string) {
-  const response = await fetch(`${baseUrl}/api/meeting-types/${id}/slots`)
-  const parsed = await response.json()
-  assertMatchesOpenApi('get', '/api/meeting-types/{id}/slots', response.status, parsed)
   return { status: response.status, body: parsed }
 }
 
@@ -147,6 +80,16 @@ describe('POST /api/bookings', () => {
     expect(result.status).toBe(201)
     expect(result.body.data.end).toBe('2026-12-21T15:00:00Z')
     expect(result.body.data.meetingTypeId).toBe('strategy-session')
+  })
+
+  it('принимает start с суффиксом Z и нулевой дробной частью секунд', async () => {
+    const { baseUrl } = await startTestServer({ now: '2026-12-20T09:00:05Z' })
+
+    const result = await postBooking(baseUrl, bookingInput({ start: '2026-12-21T09:00:00.000Z' }))
+
+    expect(result.status).toBe(201)
+    expect(result.body.data.start).toBe('2026-12-21T09:00:00Z')
+    expect(result.body.data.end).toBe('2026-12-21T09:30:00Z')
   })
 
   it('сохраняет Бронирование: занятый Слот пропадает из календаря', async () => {
@@ -445,6 +388,7 @@ describe('POST /api/bookings', () => {
       '2026-12-21T06:07:00Z',
       '2026-12-21T06:00:30Z',
       '2026-12-21T06:00:00.500Z',
+      '2026-12-21T06:00:00.0001Z',
     ]) {
       const result = await postBooking(baseUrl, bookingInput({ start }))
 
@@ -508,7 +452,7 @@ describe('POST /api/bookings', () => {
       code: 'SLOT_CONFLICT',
       message: 'Выбранное время уже занято. Выберите другой свободный слот',
     })
-    expect(bookings.list()).toHaveLength(1)
+    expect(bookings.listIntervals()).toHaveLength(1)
     expect(JSON.stringify(conflicting.body)).not.toContain('Иван Иванов')
     expect(JSON.stringify(conflicting.body)).not.toContain('ivan@example.com')
   })
@@ -578,7 +522,7 @@ describe('POST /api/bookings', () => {
       })
     }
 
-    expect(bookings.list()).toHaveLength(1)
+    expect(bookings.listIntervals()).toHaveLength(1)
   })
 
   it('запрещает Бронирование, содержащее существующее Бронирование другого Типа встречи', async () => {
@@ -619,7 +563,7 @@ describe('POST /api/bookings', () => {
       code: 'SLOT_CONFLICT',
       message: 'Выбранное время уже занято. Выберите другой свободный слот',
     })
-    expect(bookings.list()).toHaveLength(1)
+    expect(bookings.listIntervals()).toHaveLength(1)
   })
 
   it('разрешает примыкание с обеих сторон', async () => {
@@ -667,7 +611,7 @@ describe('POST /api/bookings', () => {
     )
     expect(after.status).toBe(201)
     expect(after.body.data.start).toBe('2026-12-21T08:00:00Z')
-    expect(bookings.list()).toHaveLength(3)
+    expect(bookings.listIntervals()).toHaveLength(3)
   })
 
   it('атомарно создаёт ровно одно Бронирование при двух одновременных запросах на один Слот', async () => {
@@ -692,7 +636,7 @@ describe('POST /api/bookings', () => {
       code: 'SLOT_CONFLICT',
       message: 'Выбранное время уже занято. Выберите другой свободный слот',
     })
-    expect(bookings.list()).toHaveLength(1)
+    expect(bookings.listIntervals()).toHaveLength(1)
   })
 
   it('атомарно создаёт ровно одно Бронирование при одновременных запросах разных Типов встреч на пересекающиеся интервалы', async () => {
@@ -731,7 +675,7 @@ describe('POST /api/bookings', () => {
 
     const overlap = await postBooking(baseUrl, bookingInput({ start: '2026-12-21T07:15:00Z' }))
     expect(overlap.status).toBe(409)
-    expect(bookings.list()).toHaveLength(1)
+    expect(bookings.listIntervals()).toHaveLength(1)
   })
 
   it('убирает из календаря пересекающиеся Слоты для всех Типов встреч и оставляет примыкающие', async () => {

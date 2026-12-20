@@ -18,6 +18,7 @@ import { z } from 'zod'
 import { ApiError, createBooking, getMeetingTypeSlots, listMeetingTypes } from '../api/client'
 import { CenteredPage } from '../components/CenteredPage'
 import { ErrorDialog } from '../components/ErrorDialog'
+import { formatDuration, formatSlotRange, ownerTimeZone } from '../lib/format'
 import type { Booking, MeetingType, SlotsCalendar } from '../generated/models'
 
 type LoadState =
@@ -43,27 +44,7 @@ type GuestFieldErrors = {
   email?: string
 }
 
-const timeFormatters = new Map<string, Intl.DateTimeFormat>()
 const emailValidator = z.email()
-
-function getTimeFormatter(timeZone: string) {
-  let formatter = timeFormatters.get(timeZone)
-  if (!formatter) {
-    formatter = new Intl.DateTimeFormat('ru-RU', {
-      timeZone,
-      hour: '2-digit',
-      minute: '2-digit',
-      hourCycle: 'h23',
-    })
-    timeFormatters.set(timeZone, formatter)
-  }
-  return formatter
-}
-
-function formatSlotRange(slot: { start: string; end: string }, timeZone: string) {
-  const formatter = getTimeFormatter(timeZone)
-  return `${formatter.format(new Date(slot.start))}–${formatter.format(new Date(slot.end))}`
-}
 
 function validateGuest(name: string, email: string): GuestFieldErrors {
   const errors: GuestFieldErrors = {}
@@ -441,7 +422,7 @@ export function BookingPage() {
                 Время:{' '}
                 {formatSlotRange(
                   { start: createdBooking.start, end: createdBooking.end },
-                  slotsState.status === 'success' ? slotsState.calendar.timeZone : 'Europe/Moscow',
+                  slotsState.status === 'success' ? slotsState.calendar.timeZone : ownerTimeZone,
                 )}
               </Text>
             </Stack>
@@ -461,17 +442,4 @@ export function BookingPage() {
       </Stack>
     </CenteredPage>
   )
-}
-
-function formatDuration(minutes: number) {
-  const lastDigit = minutes % 10
-  const lastTwoDigits = minutes % 100
-
-  if (lastDigit === 1 && lastTwoDigits !== 11) {
-    return `${minutes} минута`
-  }
-  if (lastDigit >= 2 && lastDigit <= 4 && (lastTwoDigits < 12 || lastTwoDigits > 14)) {
-    return `${minutes} минуты`
-  }
-  return `${minutes} минут`
 }

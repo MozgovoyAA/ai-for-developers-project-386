@@ -5,13 +5,7 @@ import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import AppRoutes from '../AppRoutes'
-import {
-  createBooking,
-  createMeetingType,
-  getMeetingTypeSlots,
-  listMeetingTypes,
-  listUpcomingBookings,
-} from '../generated/api'
+import { createBooking, getMeetingTypeSlots, listMeetingTypes } from '../generated/api'
 
 vi.mock('../generated/api', () => ({
   createBooking: vi.fn(),
@@ -22,10 +16,8 @@ vi.mock('../generated/api', () => ({
 }))
 
 const mockedCreateBooking = vi.mocked(createBooking)
-const mockedCreateMeetingType = vi.mocked(createMeetingType)
 const mockedGetMeetingTypeSlots = vi.mocked(getMeetingTypeSlots)
 const mockedListMeetingTypes = vi.mocked(listMeetingTypes)
-const mockedListUpcomingBookings = vi.mocked(listUpcomingBookings)
 
 function renderAt(path: string) {
   return render(
@@ -580,101 +572,5 @@ describe('Создание Бронирования', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 2, name: 'Данные Гостя' })).toBeInTheDocument()
     expect(mockedGetMeetingTypeSlots).toHaveBeenCalledTimes(1)
-  })
-})
-
-describe('Интерфейс Владельца', () => {
-  beforeEach(() => {
-    vi.clearAllMocks()
-    mockedListMeetingTypes.mockResolvedValue({
-      status: 200,
-      data: { data: [] },
-      headers: new Headers(),
-    })
-    mockedListUpcomingBookings.mockResolvedValue({
-      status: 200,
-      data: { data: [] },
-      headers: new Headers(),
-    })
-  })
-
-  async function fillForm(user: ReturnType<typeof userEvent.setup>) {
-    await user.type(screen.getByLabelText('Идентификатор'), 'intro-call')
-    await user.type(screen.getByLabelText('Название'), '  Знакомство  ')
-    await user.type(screen.getByLabelText('Описание'), '  Короткий звонок для знакомства  ')
-    await user.type(screen.getByLabelText('Длительность, минут'), '30')
-  }
-
-  it('создаёт Тип встречи через сгенерированный SDK и показывает успех', async () => {
-    const user = userEvent.setup()
-    mockedCreateMeetingType.mockResolvedValue({
-      status: 201,
-      data: {
-        data: {
-          id: 'intro-call',
-          name: 'Знакомство',
-          description: 'Короткий звонок для знакомства',
-          durationMinutes: 30,
-        },
-      },
-      headers: new Headers(),
-    })
-
-    renderAt('/owner')
-    await fillForm(user)
-    await user.click(screen.getByRole('button', { name: 'Создать Тип встречи' }))
-
-    await waitFor(() => {
-      expect(mockedCreateMeetingType).toHaveBeenCalledTimes(1)
-    })
-    expect(mockedCreateMeetingType).toHaveBeenCalledWith({
-      id: 'intro-call',
-      name: '  Знакомство  ',
-      description: '  Короткий звонок для знакомства  ',
-      durationMinutes: 30,
-    })
-    expect(await screen.findByText('Тип встречи «Знакомство» создан')).toBeInTheDocument()
-  })
-
-  it('показывает ошибки валидации по полям из ответа API', async () => {
-    const user = userEvent.setup()
-    mockedCreateMeetingType.mockResolvedValue({
-      status: 422,
-      data: {
-        code: 'VALIDATION_ERROR',
-        message: 'Проверьте правильность заполнения полей',
-        fields: {
-          id: 'Поле имеет неверный формат',
-          durationMinutes: 'Значение должно быть не меньше 1',
-        },
-      },
-      headers: new Headers(),
-    })
-
-    renderAt('/owner')
-    await fillForm(user)
-    await user.click(screen.getByRole('button', { name: 'Создать Тип встречи' }))
-
-    expect(await screen.findByText('Проверьте правильность заполнения полей')).toBeInTheDocument()
-    expect(screen.getByText('Поле имеет неверный формат')).toBeInTheDocument()
-    expect(screen.getByText('Значение должно быть не меньше 1')).toBeInTheDocument()
-  })
-
-  it('показывает конфликт id из ответа 409', async () => {
-    const user = userEvent.setup()
-    mockedCreateMeetingType.mockResolvedValue({
-      status: 409,
-      data: {
-        code: 'MEETING_TYPE_ALREADY_EXISTS',
-        message: 'Тип встречи с таким id уже существует',
-      },
-      headers: new Headers(),
-    })
-
-    renderAt('/owner')
-    await fillForm(user)
-    await user.click(screen.getByRole('button', { name: 'Создать Тип встречи' }))
-
-    expect(await screen.findByText('Тип встречи с таким id уже существует')).toBeInTheDocument()
   })
 })

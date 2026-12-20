@@ -1,9 +1,11 @@
 import { defineConfig } from 'orval'
 
+const openApiTarget = './generated/@typespec/openapi3/openapi.yaml'
+
 export default defineConfig({
   frontend: {
     input: {
-      target: './generated/@typespec/openapi3/openapi.yaml',
+      target: openApiTarget,
     },
     output: {
       mode: 'split',
@@ -16,7 +18,7 @@ export default defineConfig({
   },
   backend: {
     input: {
-      target: './generated/@typespec/openapi3/openapi.yaml',
+      target: openApiTarget,
     },
     output: {
       target: '../backend/src/generated/models.ts',

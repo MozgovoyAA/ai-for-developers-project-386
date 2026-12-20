@@ -1,61 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 import { assertMatchesOpenApi } from '../test/openapi.js'
-import { createApp } from './app.js'
-import { createInMemoryBookingStore } from './domain/bookings.js'
-import { createInMemoryMeetingTypeStore } from './domain/meeting-types.js'
-import type { MeetingType } from './generated/models.js'
-import { startServer } from './server.js'
-
-type RunningServer = Awaited<ReturnType<typeof startServer>>
-
-type TestServerOptions = {
-  now: string
-  meetingTypes?: MeetingType[]
-}
-
-const servers: RunningServer[] = []
-const defaultNow = '2026-12-20T06:00:00Z'
-
-afterEach(async () => {
-  await Promise.all(servers.splice(0).map((server) => server.close()))
-})
-
-async function startTestServer(options: TestServerOptions = { now: defaultNow }) {
-  const store = createInMemoryMeetingTypeStore()
-  for (const item of options.meetingTypes ?? [meetingType()]) {
-    store.create(item)
-  }
-
-  let currentNow = options.now
-  const bookings = createInMemoryBookingStore()
-  const server = await startServer(
-    0,
-    createApp({
-      store,
-      bookings,
-      now: () => new Date(currentNow),
-    }),
-  )
-  servers.push(server)
-
-  return {
-    baseUrl: `http://127.0.0.1:${server.port}`,
-    setNow(now: string) {
-      currentNow = now
-    },
-  }
-}
-
-function meetingType(overrides: Partial<MeetingType> = {}): MeetingType {
-  return {
-    id: 'intro-call',
-    name: 'Знакомство',
-    description: 'Короткий звонок для знакомства',
-    durationMinutes: 30,
-    ...overrides,
-  }
-}
+import { bookingInput, meetingType, startTestServer } from '../test/support.js'
 
 async function postBooking(baseUrl: string, body: unknown) {
   const response = await fetch(`${baseUrl}/api/bookings`, {
@@ -76,21 +22,9 @@ async function getUpcomingBookings(baseUrl: string) {
   return { status: response.status, body: parsed }
 }
 
-function bookingInput(overrides: Record<string, unknown> = {}) {
-  return {
-    meetingTypeId: 'intro-call',
-    start: '2026-12-21T09:00:00Z',
-    guest: {
-      name: 'Анна Петрова',
-      email: 'anna.petrova@example.com',
-    },
-    ...overrides,
-  }
-}
-
 describe('GET /api/bookings/upcoming', () => {
   it('возвращает пустой список, когда предстоящих Бронирований нет', async () => {
-    const { baseUrl } = await startTestServer()
+    const { baseUrl } = await startTestServer({ now: '2026-12-20T06:00:00Z' })
 
     const result = await getUpcomingBookings(baseUrl)
 
@@ -99,7 +33,7 @@ describe('GET /api/bookings/upcoming', () => {
   })
 
   it('отфильтровывает Бронирования до now и ровно на now по серверному времени', async () => {
-    const { baseUrl, setNow } = await startTestServer()
+    const { baseUrl, setNow } = await startTestServer({ now: '2026-12-20T06:00:00Z' })
 
     await postBooking(baseUrl, bookingInput({ start: '2026-12-20T06:15:00Z' }))
     await postBooking(baseUrl, bookingInput({ start: '2026-12-20T07:00:00Z' }))

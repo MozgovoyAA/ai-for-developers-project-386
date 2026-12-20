@@ -1,11 +1,11 @@
 import { MantineProvider } from '@mantine/core'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import AppRoutes from '../AppRoutes'
-import { listMeetingTypes, listUpcomingBookings } from '../generated/api'
+import { createMeetingType, listUpcomingBookings } from '../generated/api'
 
 vi.mock('../generated/api', () => ({
   createBooking: vi.fn(),
@@ -15,7 +15,7 @@ vi.mock('../generated/api', () => ({
   listUpcomingBookings: vi.fn(),
 }))
 
-const mockedListMeetingTypes = vi.mocked(listMeetingTypes)
+const mockedCreateMeetingType = vi.mocked(createMeetingType)
 const mockedListUpcomingBookings = vi.mocked(listUpcomingBookings)
 
 function renderOwnerPage() {
@@ -51,11 +51,6 @@ function upcomingBooking(overrides: Record<string, unknown> = {}) {
 describe('Предстоящие встречи Владельца', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    mockedListMeetingTypes.mockResolvedValue({
-      status: 200,
-      data: { data: [] },
-      headers: new Headers(),
-    })
   })
 
   it('показывает состояние загрузки и отображает список из ответа сервера без клиентской сортировки и фильтрации', async () => {
@@ -157,5 +152,96 @@ describe('Предстоящие встречи Владельца', () => {
 
     expect(await screen.findByText(/Анна Петрова/)).toBeInTheDocument()
     expect(mockedListUpcomingBookings).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('Интерфейс Владельца', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockedListUpcomingBookings.mockResolvedValue({
+      status: 200,
+      data: { data: [] },
+      headers: new Headers(),
+    })
+  })
+
+  async function fillForm(user: ReturnType<typeof userEvent.setup>) {
+    await user.type(screen.getByLabelText('Идентификатор'), 'intro-call')
+    await user.type(screen.getByLabelText('Название'), '  Знакомство  ')
+    await user.type(screen.getByLabelText('Описание'), '  Короткий звонок для знакомства  ')
+    await user.type(screen.getByLabelText('Длительность, минут'), '30')
+  }
+
+  it('создаёт Тип встречи через сгенерированный SDK и показывает успех', async () => {
+    const user = userEvent.setup()
+    mockedCreateMeetingType.mockResolvedValue({
+      status: 201,
+      data: {
+        data: {
+          id: 'intro-call',
+          name: 'Знакомство',
+          description: 'Короткий звонок для знакомства',
+          durationMinutes: 30,
+        },
+      },
+      headers: new Headers(),
+    })
+
+    renderOwnerPage()
+    await fillForm(user)
+    await user.click(screen.getByRole('button', { name: 'Создать Тип встречи' }))
+
+    await waitFor(() => {
+      expect(mockedCreateMeetingType).toHaveBeenCalledTimes(1)
+    })
+    expect(mockedCreateMeetingType).toHaveBeenCalledWith({
+      id: 'intro-call',
+      name: '  Знакомство  ',
+      description: '  Короткий звонок для знакомства  ',
+      durationMinutes: 30,
+    })
+    expect(await screen.findByText('Тип встречи «Знакомство» создан')).toBeInTheDocument()
+  })
+
+  it('показывает ошибки валидации по полям из ответа API', async () => {
+    const user = userEvent.setup()
+    mockedCreateMeetingType.mockResolvedValue({
+      status: 422,
+      data: {
+        code: 'VALIDATION_ERROR',
+        message: 'Проверьте правильность заполнения полей',
+        fields: {
+          id: 'Поле имеет неверный формат',
+          durationMinutes: 'Значение должно быть не меньше 1',
+        },
+      },
+      headers: new Headers(),
+    })
+
+    renderOwnerPage()
+    await fillForm(user)
+    await user.click(screen.getByRole('button', { name: 'Создать Тип встречи' }))
+
+    expect(await screen.findByText('Проверьте правильность заполнения полей')).toBeInTheDocument()
+    expect(screen.getByText('Поле имеет неверный формат')).toBeInTheDocument()
+    expect(screen.getByText('Значение должно быть не меньше 1')).toBeInTheDocument()
+  })
+
+  it('показывает конфликт id из ответа 409', async () => {
+    const user = userEvent.setup()
+    mockedCreateMeetingType.mockResolvedValue({
+      status: 409,
+      data: {
+        code: 'MEETING_TYPE_ALREADY_EXISTS',
+        message: 'Тип встречи с таким id уже существует',
+      },
+      headers: new Headers(),
+    })
+
+    renderOwnerPage()
+    await fillForm(user)
+    await user.click(screen.getByRole('button', { name: 'Создать Тип встречи' }))
+
+    expect(await screen.findByText('Тип встречи с таким id уже существует')).toBeInTheDocument()
   })
 })

@@ -95,28 +95,52 @@ export function formatUtcDateTime(instant: Date): string {
 
 const utcDateTimePattern = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?Z$/
 
-export function parseUtcDateTime(value: string): Date | null {
+export type ParsedUtcDateTime = {
+  instant: Date
+  hasNonZeroFractionalSeconds: boolean
+}
+
+export function minutesToMilliseconds(minutes: number): number {
+  return minutes * 60 * 1000
+}
+
+export function parseUtcDateTimeWithFraction(value: string): ParsedUtcDateTime | null {
   const match = utcDateTimePattern.exec(value)
   if (!match) {
     return null
   }
 
-  const [, year, month, day, hour, minute, second] = match.map(Number)
+  const [, year, month, day, hour, minute, second, fraction] = match
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) {
     return null
   }
 
   if (
-    date.getUTCFullYear() !== year ||
-    date.getUTCMonth() !== month - 1 ||
-    date.getUTCDate() !== day ||
-    date.getUTCHours() !== hour ||
-    date.getUTCMinutes() !== minute ||
-    date.getUTCSeconds() !== second
+    date.getUTCFullYear() !== Number(year) ||
+    date.getUTCMonth() !== Number(month) - 1 ||
+    date.getUTCDate() !== Number(day) ||
+    date.getUTCHours() !== Number(hour) ||
+    date.getUTCMinutes() !== Number(minute) ||
+    date.getUTCSeconds() !== Number(second)
   ) {
     return null
   }
 
-  return date
+  return {
+    instant: date,
+    hasNonZeroFractionalSeconds: fraction !== undefined && /[1-9]/.test(fraction),
+  }
+}
+
+export function isValidUtcDateTime(value: string): boolean {
+  return parseUtcDateTimeWithFraction(value) !== null
+}
+
+export function parseUtcDateTime(value: string): Date | null {
+  const parsed = parseUtcDateTimeWithFraction(value)
+  if (!parsed || parsed.hasNonZeroFractionalSeconds) {
+    return null
+  }
+  return parsed.instant
 }

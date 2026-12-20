@@ -26,79 +26,44 @@ export class ApiError extends Error {
   }
 }
 
-export async function createBooking(request: CreateBookingRequest): Promise<Booking> {
-  let response
+type SdkResponse = {
+  status: number
+  data: unknown
+}
+
+async function request<T>(sdkCall: () => Promise<SdkResponse>, expectedStatus: number): Promise<T> {
+  let response: SdkResponse
   try {
-    response = await sdkCreateBooking(request)
+    response = await sdkCall()
   } catch {
     throw new ApiError('NETWORK_ERROR', 'Не удалось выполнить запрос')
   }
 
-  if (response.status === 201) {
-    return response.data.data
+  if (response.status === expectedStatus) {
+    return (response.data as { data: T }).data
   }
 
   throw toApiError(response.data)
 }
 
-export async function createMeetingType(request: CreateMeetingTypeRequest): Promise<MeetingType> {
-  let response
-  try {
-    response = await sdkCreateMeetingType(request)
-  } catch {
-    throw new ApiError('NETWORK_ERROR', 'Не удалось выполнить запрос')
-  }
-
-  if (response.status === 201) {
-    return response.data.data
-  }
-
-  throw toApiError(response.data)
+export function createBooking(requestBody: CreateBookingRequest): Promise<Booking> {
+  return request(() => sdkCreateBooking(requestBody), 201)
 }
 
-export async function listMeetingTypes(): Promise<MeetingType[]> {
-  let response
-  try {
-    response = await sdkListMeetingTypes()
-  } catch {
-    throw new ApiError('NETWORK_ERROR', 'Не удалось выполнить запрос')
-  }
-
-  if (response.status === 200) {
-    return response.data.data
-  }
-
-  throw toApiError(response.data)
+export function createMeetingType(requestBody: CreateMeetingTypeRequest): Promise<MeetingType> {
+  return request(() => sdkCreateMeetingType(requestBody), 201)
 }
 
-export async function getMeetingTypeSlots(id: string): Promise<SlotsCalendar> {
-  let response
-  try {
-    response = await sdkGetMeetingTypeSlots(id)
-  } catch {
-    throw new ApiError('NETWORK_ERROR', 'Не удалось выполнить запрос')
-  }
-
-  if (response.status === 200) {
-    return response.data.data
-  }
-
-  throw toApiError(response.data)
+export function listMeetingTypes(): Promise<MeetingType[]> {
+  return request(() => sdkListMeetingTypes(), 200)
 }
 
-export async function listUpcomingBookings(): Promise<UpcomingBooking[]> {
-  let response
-  try {
-    response = await sdkListUpcomingBookings()
-  } catch {
-    throw new ApiError('NETWORK_ERROR', 'Не удалось выполнить запрос')
-  }
+export function getMeetingTypeSlots(id: string): Promise<SlotsCalendar> {
+  return request(() => sdkGetMeetingTypeSlots(id), 200)
+}
 
-  if (response.status === 200) {
-    return response.data.data
-  }
-
-  throw toApiError(response.data)
+export function listUpcomingBookings(): Promise<UpcomingBooking[]> {
+  return request(() => sdkListUpcomingBookings(), 200)
 }
 
 function toApiError(payload: unknown) {

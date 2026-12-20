@@ -84,6 +84,7 @@ test('конфликт Бронирования: второй контекст �
     ).toHaveAttribute('aria-pressed', 'false')
 
     expect(calendarRequests).toHaveLength(1)
+    // Негативная проверка сети: даём фронтенду шанс отправить запрос, пока диалог открыт.
     await secondPage.waitForTimeout(200)
     expect(calendarRequests).toHaveLength(1)
 

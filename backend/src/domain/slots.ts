@@ -1,5 +1,11 @@
 import type { ScheduleConfig } from './schedule.js'
-import { addDays, localDateInTimeZone, localDateTimeToUtc, type LocalDate } from './time.js'
+import {
+  addDays,
+  localDateInTimeZone,
+  localDateTimeToUtc,
+  minutesToMilliseconds,
+  type LocalDate,
+} from './time.js'
 
 export type TimeInterval = {
   start: Date
@@ -34,11 +40,12 @@ export function intervalsOverlap(left: TimeInterval, right: TimeInterval) {
 
 export function findSlotViolation(params: {
   start: Date
+  hasNonZeroFractionalSeconds?: boolean
   durationMinutes: number
   now: Date
   schedule: ScheduleConfig
 }): SlotViolation | null {
-  const { start, durationMinutes, now, schedule } = params
+  const { start, hasNonZeroFractionalSeconds = false, durationMinutes, now, schedule } = params
   const { timeZone, workingHours, slotGrid, bookingWindowDays } = schedule
 
   const windowStartDate = localDateInTimeZone(now, timeZone)
@@ -54,16 +61,16 @@ export function findSlotViolation(params: {
   const startDate = localDateInTimeZone(start, timeZone)
   const workingStart = localDateTimeToUtc(startDate, workingHours.startMinutes, timeZone)
   const workingEnd = localDateTimeToUtc(startDate, workingHours.endMinutes, timeZone)
-  const endMilliseconds = startMilliseconds + durationMinutes * 60 * 1000
+  const endMilliseconds = startMilliseconds + minutesToMilliseconds(durationMinutes)
 
   if (startMilliseconds < workingStart.getTime() || endMilliseconds > workingEnd.getTime()) {
     return 'SLOT_OUTSIDE_WORKING_HOURS'
   }
 
   const gridStart = localDateTimeToUtc(startDate, slotGrid.startMinutes, timeZone)
-  const stepMilliseconds = slotGrid.stepMinutes * 60 * 1000
+  const stepMilliseconds = minutesToMilliseconds(slotGrid.stepMinutes)
   const gridOffset = startMilliseconds - gridStart.getTime()
-  if (gridOffset < 0 || gridOffset % stepMilliseconds !== 0) {
+  if (hasNonZeroFractionalSeconds || gridOffset < 0 || gridOffset % stepMilliseconds !== 0) {
     return 'SLOT_NOT_ON_GRID'
   }
 
@@ -85,15 +92,11 @@ export function buildSlotsCalendar(params: {
 
   const startDate = localDateInTimeZone(now, timeZone)
   const endDateExclusive = addDays(startDate, bookingWindowDays)
-  const windowStart = localDateTimeToUtc(startDate, 0, timeZone)
-  const windowEnd = localDateTimeToUtc(endDateExclusive, 0, timeZone)
-  const durationMilliseconds = durationMinutes * 60 * 1000
+  const durationMilliseconds = minutesToMilliseconds(durationMinutes)
 
   const days: CalendarDay[] = []
   for (let dayIndex = 0; dayIndex < bookingWindowDays; dayIndex += 1) {
     const date = addDays(startDate, dayIndex)
-    const workingStart = localDateTimeToUtc(date, workingHours.startMinutes, timeZone)
-    const workingEnd = localDateTimeToUtc(date, workingHours.endMinutes, timeZone)
     const slots: CalendarSlot[] = []
 
     for (
@@ -101,28 +104,15 @@ export function buildSlotsCalendar(params: {
       startMinutes < workingHours.endMinutes;
       startMinutes += slotGrid.stepMinutes
     ) {
-      if (startMinutes < workingHours.startMinutes) {
-        continue
-      }
-      if (startMinutes + durationMinutes > workingHours.endMinutes) {
-        continue
-      }
-
       const slotStart = localDateTimeToUtc(date, startMinutes, timeZone)
-      const slotEnd = new Date(slotStart.getTime() + durationMilliseconds)
-      const slot: CalendarSlot = { start: slotStart, end: slotEnd }
+      const violation = findSlotViolation({ start: slotStart, durationMinutes, now, schedule })
+      if (violation !== null) {
+        continue
+      }
 
-      if (
-        slotStart.getTime() < workingStart.getTime() ||
-        slotEnd.getTime() > workingEnd.getTime()
-      ) {
-        continue
-      }
-      if (slotStart.getTime() < windowStart.getTime() || slotEnd.getTime() > windowEnd.getTime()) {
-        continue
-      }
-      if (slotStart.getTime() <= now.getTime()) {
-        continue
+      const slot: CalendarSlot = {
+        start: slotStart,
+        end: new Date(slotStart.getTime() + durationMilliseconds),
       }
       if (bookings.some((booking) => intervalsOverlap(slot, booking))) {
         continue
