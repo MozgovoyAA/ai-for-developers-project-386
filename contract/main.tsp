@@ -11,6 +11,7 @@ enum ErrorCode {
   INVALID_JSON,
   VALIDATION_ERROR,
   MEETING_TYPE_ALREADY_EXISTS,
+  MEETING_TYPE_NOT_FOUND,
 }
 
 model ErrorResponse {
@@ -65,6 +66,36 @@ model MeetingTypeListResponse {
   data: MeetingType[];
 }
 
+model Slot {
+  start: utcDateTime;
+  end: utcDateTime;
+}
+
+model CalendarDay {
+  @pattern("^\\d{4}-\\d{2}-\\d{2}$")
+  date: string;
+
+  slots: Slot[];
+}
+
+model BookingWindow {
+  @pattern("^\\d{4}-\\d{2}-\\d{2}$")
+  startDate: string;
+
+  @pattern("^\\d{4}-\\d{2}-\\d{2}$")
+  endDateExclusive: string;
+}
+
+model SlotsCalendar {
+  timeZone: string;
+  window: BookingWindow;
+  days: CalendarDay[];
+}
+
+model SlotsCalendarResponse {
+  data: SlotsCalendar;
+}
+
 @route("/api/meeting-types")
 @tag("MeetingTypes")
 interface MeetingTypes {
@@ -94,4 +125,17 @@ interface MeetingTypes {
     @statusCode statusCode: 200;
     @body body: MeetingTypeListResponse;
   };
+
+  @get
+  @route("/{id}/slots")
+  @operationId("getMeetingTypeSlots")
+  getMeetingTypeSlots(@path id: string):
+    | {
+        @statusCode statusCode: 200;
+        @body body: SlotsCalendarResponse;
+      }
+    | {
+        @statusCode statusCode: 404;
+        @body body: ErrorResponse;
+      };
 }

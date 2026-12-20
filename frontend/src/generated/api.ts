@@ -9,6 +9,7 @@ import type {
   ErrorResponse,
   MeetingTypeDataResponse,
   MeetingTypeListResponse,
+  SlotsCalendarResponse,
 } from './models'
 
 const getHeaders = (
@@ -129,4 +130,44 @@ export const listMeetingTypes = async (
 
   const data: listMeetingTypesResponse['data'] = body ? JSON.parse(body) : {}
   return { data, status: res.status, headers: res.headers } as listMeetingTypesResponse
+}
+
+export type getMeetingTypeSlotsResponse200 = {
+  data: SlotsCalendarResponse
+  status: 200
+}
+
+export type getMeetingTypeSlotsResponse404 = {
+  data: ErrorResponse
+  status: 404
+}
+
+export type getMeetingTypeSlotsResponseSuccess = getMeetingTypeSlotsResponse200 & {
+  headers: Headers
+}
+export type getMeetingTypeSlotsResponseError = getMeetingTypeSlotsResponse404 & {
+  headers: Headers
+}
+
+export type getMeetingTypeSlotsResponse =
+  | getMeetingTypeSlotsResponseSuccess
+  | getMeetingTypeSlotsResponseError
+
+export const getGetMeetingTypeSlotsUrl = (id: string) => {
+  return `/api/meeting-types/${id}/slots`
+}
+
+export const getMeetingTypeSlots = async (
+  id: string,
+  options?: RequestInit,
+): Promise<getMeetingTypeSlotsResponse> => {
+  const res = await fetch(getGetMeetingTypeSlotsUrl(id), {
+    ...options,
+    method: 'GET',
+  })
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text()
+
+  const data: getMeetingTypeSlotsResponse['data'] = body ? JSON.parse(body) : {}
+  return { data, status: res.status, headers: res.headers } as getMeetingTypeSlotsResponse
 }

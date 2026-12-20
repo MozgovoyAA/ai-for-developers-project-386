@@ -7,9 +7,11 @@
 import { Hono } from 'hono'
 import { createMeetingTypeHandlers } from '../handlers/createMeetingType.js'
 import { listMeetingTypesHandlers } from '../handlers/listMeetingTypes.js'
+import { getMeetingTypeSlotsHandlers } from '../handlers/getMeetingTypeSlots.js'
 
 const app = new Hono()
   .post('/api/meeting-types', ...createMeetingTypeHandlers)
   .get('/api/meeting-types', ...listMeetingTypesHandlers)
+  .get('/api/meeting-types/:id/slots', ...getMeetingTypeSlotsHandlers)
 
 export default app

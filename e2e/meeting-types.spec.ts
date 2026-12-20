@@ -23,5 +23,16 @@ test('Владелец создаёт Тип встречи, а Гость ви�
   await expect(guestPage.getByText('Короткий звонок для знакомства')).toBeVisible()
   await expect(guestPage.getByText('30 минут')).toBeVisible()
 
+  await guestPage.getByRole('button', { name: 'Выбрать «Знакомство»' }).click()
+
+  await expect(
+    guestPage.getByRole('heading', { level: 2, name: 'Календарь свободных слотов' }),
+  ).toBeVisible()
+  await expect(guestPage.getByText('Часовой пояс: Europe/Moscow')).toBeVisible()
+  await expect(
+    guestPage.getByRole('list', { name: 'Дни календаря' }).locator(':scope > li'),
+  ).toHaveCount(14)
+  await expect(guestPage.getByRole('list', { name: /^Слоты на / }).first()).toBeVisible()
+
   await guestPage.close()
 })

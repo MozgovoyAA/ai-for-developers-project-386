@@ -107,3 +107,40 @@ export const ListMeetingTypesResponse = zod.object({
     }),
   ),
 })
+
+export const GetMeetingTypeSlotsParams = zod.object({
+  id: zod.string(),
+})
+
+export const getMeetingTypeSlotsResponseDataWindowStartDateRegExp = new RegExp(
+  '^\\d{4}-\\d{2}-\\d{2}$',
+)
+export const getMeetingTypeSlotsResponseDataWindowEndDateExclusiveRegExp = new RegExp(
+  '^\\d{4}-\\d{2}-\\d{2}$',
+)
+export const getMeetingTypeSlotsResponseDataDaysItemDateRegExp = new RegExp(
+  '^\\d{4}-\\d{2}-\\d{2}$',
+)
+
+export const GetMeetingTypeSlotsResponse = zod.object({
+  data: zod.object({
+    timeZone: zod.string(),
+    window: zod.object({
+      startDate: zod.string().regex(getMeetingTypeSlotsResponseDataWindowStartDateRegExp),
+      endDateExclusive: zod
+        .string()
+        .regex(getMeetingTypeSlotsResponseDataWindowEndDateExclusiveRegExp),
+    }),
+    days: zod.array(
+      zod.object({
+        date: zod.string().regex(getMeetingTypeSlotsResponseDataDaysItemDateRegExp),
+        slots: zod.array(
+          zod.object({
+            start: zod.iso.datetime({ offset: true }),
+            end: zod.iso.datetime({ offset: true }),
+          }),
+        ),
+      }),
+    ),
+  }),
+})

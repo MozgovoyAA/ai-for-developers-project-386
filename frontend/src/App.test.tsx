@@ -9,6 +9,7 @@ import { listMeetingTypes } from './generated/api'
 
 vi.mock('./generated/api', () => ({
   createMeetingType: vi.fn(),
+  getMeetingTypeSlots: vi.fn(),
   listMeetingTypes: vi.fn(),
 }))
 

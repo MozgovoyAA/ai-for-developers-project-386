@@ -14,3 +14,19 @@ export type CreateMeetingTypeContext<E extends Env = any> = Context<
   { in: { json: CreateMeetingTypeRequest }; out: { json: CreateMeetingTypeRequest } }
 >
 export type ListMeetingTypesContext<E extends Env = any> = Context<E, '/api/meeting-types'>
+export type GetMeetingTypeSlotsContext<E extends Env = any> = Context<
+  E,
+  '/api/meeting-types/:id/slots',
+  {
+    in: {
+      param: {
+        id: string
+      }
+    }
+    out: {
+      param: {
+        id: string
+      }
+    }
+  }
+>

@@ -4,6 +4,24 @@
  * Calendar Calls API
  * OpenAPI spec version: 0.0.0
  */
+export interface BookingWindow {
+  /** @pattern ^\d{4}-\d{2}-\d{2}$ */
+  startDate: string
+  /** @pattern ^\d{4}-\d{2}-\d{2}$ */
+  endDateExclusive: string
+}
+
+export interface Slot {
+  start: string
+  end: string
+}
+
+export interface CalendarDay {
+  /** @pattern ^\d{4}-\d{2}-\d{2}$ */
+  date: string
+  slots: Slot[]
+}
+
 export interface CreateMeetingTypeRequest {
   /**
    * @minLength 1
@@ -34,6 +52,7 @@ export const ErrorCode = {
   INVALID_JSON: 'INVALID_JSON',
   VALIDATION_ERROR: 'VALIDATION_ERROR',
   MEETING_TYPE_ALREADY_EXISTS: 'MEETING_TYPE_ALREADY_EXISTS',
+  MEETING_TYPE_NOT_FOUND: 'MEETING_TYPE_NOT_FOUND',
 } as const
 
 export type ErrorResponseFields = { [key: string]: string }
@@ -74,4 +93,14 @@ export interface MeetingTypeDataResponse {
 
 export interface MeetingTypeListResponse {
   data: MeetingType[]
+}
+
+export interface SlotsCalendar {
+  timeZone: string
+  window: BookingWindow
+  days: CalendarDay[]
+}
+
+export interface SlotsCalendarResponse {
+  data: SlotsCalendar
 }
