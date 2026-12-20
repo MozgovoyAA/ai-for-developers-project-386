@@ -1,8 +1,9 @@
 import {
   createMeetingType as sdkCreateMeetingType,
+  getMeetingTypeSlots as sdkGetMeetingTypeSlots,
   listMeetingTypes as sdkListMeetingTypes,
 } from '../generated/api'
-import type { CreateMeetingTypeRequest, MeetingType } from '../generated/models'
+import type { CreateMeetingTypeRequest, MeetingType, SlotsCalendar } from '../generated/models'
 
 export class ApiError extends Error {
   readonly code: string
@@ -35,6 +36,21 @@ export async function listMeetingTypes(): Promise<MeetingType[]> {
   let response
   try {
     response = await sdkListMeetingTypes()
+  } catch {
+    throw new ApiError('NETWORK_ERROR', 'Не удалось выполнить запрос')
+  }
+
+  if (response.status === 200) {
+    return response.data.data
+  }
+
+  throw toApiError(response.data)
+}
+
+export async function getMeetingTypeSlots(id: string): Promise<SlotsCalendar> {
+  let response
+  try {
+    response = await sdkGetMeetingTypeSlots(id)
   } catch {
     throw new ApiError('NETWORK_ERROR', 'Не удалось выполнить запрос')
   }

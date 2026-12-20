@@ -5,11 +5,13 @@ import { serveStatic } from '@hono/node-server/serve-static'
 import { Hono } from 'hono'
 
 import type { AppEnv } from './app-env.js'
+import { createInMemoryBookingStore, type BookingStore } from './domain/bookings.js'
 import { createInMemoryMeetingTypeStore, type MeetingTypeStore } from './domain/meeting-types.js'
 import generatedApp from './generated/app.js'
 
 export type AppDependencies = {
   store?: MeetingTypeStore
+  bookings?: BookingStore
   now?: () => Date
   staticDir?: string | null
 }
@@ -18,11 +20,13 @@ const defaultStaticDir = path.resolve(import.meta.dirname, '../../frontend/dist'
 
 export function createApp(dependencies: AppDependencies = {}) {
   const store = dependencies.store ?? createInMemoryMeetingTypeStore()
+  const bookings = dependencies.bookings ?? createInMemoryBookingStore()
   const now = dependencies.now ?? (() => new Date())
   const app = new Hono<AppEnv>()
 
   app.use('*', async (c, next) => {
     c.set('store', store)
+    c.set('bookings', bookings)
     c.set('now', now)
     await next()
   })

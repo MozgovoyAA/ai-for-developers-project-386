@@ -10,6 +10,7 @@ export const validationMessages = {
   invalidFormat: 'Поле имеет неверный формат',
   invalidValue: 'Некорректное значение поля',
   meetingTypeAlreadyExists: 'Тип встречи с таким id уже существует',
+  meetingTypeNotFound: 'Тип встречи не найден',
 } as const
 
 type ValidationIssue = {

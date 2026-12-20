@@ -6,6 +6,7 @@ export type CreateMeetingTypeResult =
 
 export interface MeetingTypeStore {
   create(input: MeetingType): CreateMeetingTypeResult
+  get(id: string): MeetingType | undefined
   list(): MeetingType[]
 }
 
@@ -29,6 +30,11 @@ export function createInMemoryMeetingTypeStore(): MeetingTypeStore {
       meetingTypes.set(meetingType.id, meetingType)
 
       return { ok: true, meetingType: { ...meetingType } }
+    },
+
+    get(id) {
+      const meetingType = meetingTypes.get(id)
+      return meetingType ? { ...meetingType } : undefined
     },
 
     list() {

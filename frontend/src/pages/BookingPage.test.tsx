@@ -5,14 +5,16 @@ import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import AppRoutes from '../AppRoutes'
-import { createMeetingType, listMeetingTypes } from '../generated/api'
+import { createMeetingType, getMeetingTypeSlots, listMeetingTypes } from '../generated/api'
 
 vi.mock('../generated/api', () => ({
   createMeetingType: vi.fn(),
+  getMeetingTypeSlots: vi.fn(),
   listMeetingTypes: vi.fn(),
 }))
 
 const mockedCreateMeetingType = vi.mocked(createMeetingType)
+const mockedGetMeetingTypeSlots = vi.mocked(getMeetingTypeSlots)
 const mockedListMeetingTypes = vi.mocked(listMeetingTypes)
 
 function renderAt(path: string) {
@@ -114,6 +116,152 @@ describe('Страница записи', () => {
 
     expect(await screen.findByRole('heading', { level: 2, name: 'Знакомство' })).toBeInTheDocument()
     expect(mockedListMeetingTypes).toHaveBeenCalledTimes(2)
+  })
+})
+
+function buildCalendar(slotDates: Record<string, { start: string; end: string }[]>) {
+  const days = Array.from({ length: 14 }, (_, index) => {
+    const date = new Date(Date.UTC(2026, 11, 20 + index)).toISOString().slice(0, 10)
+    return { date, slots: slotDates[date] ?? [] }
+  })
+
+  return {
+    timeZone: 'Europe/Moscow',
+    window: { startDate: '2026-12-20', endDateExclusive: '2027-01-03' },
+    days,
+  }
+}
+
+function mockIntroCallMeetingType() {
+  mockedListMeetingTypes.mockResolvedValue({
+    status: 200,
+    data: {
+      data: [
+        {
+          id: 'intro-call',
+          name: 'Знакомство',
+          description: 'Короткий звонок для знакомства',
+          durationMinutes: 30,
+        },
+      ],
+    },
+    headers: new Headers(),
+  })
+}
+
+describe('Календарь свободных Слотов', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockIntroCallMeetingType()
+  })
+
+  it('загружает календарь выбранного Типа встречи и показывает 14 дней, Слоты и часовой пояс', async () => {
+    const user = userEvent.setup()
+    mockedGetMeetingTypeSlots.mockResolvedValue({
+      status: 200,
+      data: {
+        data: buildCalendar({
+          '2026-12-21': [{ start: '2026-12-21T06:00:00Z', end: '2026-12-21T06:30:00Z' }],
+          '2026-12-22': [
+            { start: '2026-12-22T06:15:00Z', end: '2026-12-22T06:45:00Z' },
+            { start: '2026-12-22T14:30:00Z', end: '2026-12-22T15:00:00Z' },
+          ],
+        }),
+      },
+      headers: new Headers(),
+    })
+
+    renderAt('/book')
+
+    await user.click(await screen.findByRole('button', { name: 'Выбрать «Знакомство»' }))
+
+    expect(mockedGetMeetingTypeSlots).toHaveBeenCalledWith('intro-call')
+    expect(await screen.findByText('Часовой пояс: Europe/Moscow')).toBeInTheDocument()
+    expect(screen.getByText('Окно записи: 2026-12-20 — 2027-01-03')).toBeInTheDocument()
+
+    const dayList = screen.getByRole('list', { name: 'Дни календаря' })
+    expect(dayList.children).toHaveLength(14)
+    expect(screen.getByText('2026-12-20')).toBeInTheDocument()
+    expect(screen.getByText('2027-01-02')).toBeInTheDocument()
+    expect(screen.getByText('09:00–09:30')).toBeInTheDocument()
+    expect(screen.getByText('09:15–09:45')).toBeInTheDocument()
+    expect(screen.getByText('17:30–18:00')).toBeInTheDocument()
+    expect(screen.getAllByText('Нет свободных слотов')).toHaveLength(12)
+  })
+
+  it('показывает состояние загрузки календаря', async () => {
+    const user = userEvent.setup()
+    let resolveSlots: (value: Awaited<ReturnType<typeof getMeetingTypeSlots>>) => void = () => {}
+    mockedGetMeetingTypeSlots.mockReturnValue(
+      new Promise((resolve) => {
+        resolveSlots = resolve
+      }),
+    )
+
+    renderAt('/book')
+    await user.click(await screen.findByRole('button', { name: 'Выбрать «Знакомство»' }))
+
+    expect(screen.getByText('Загрузка календаря…')).toBeInTheDocument()
+    expect(screen.queryByText('Часовой пояс: Europe/Moscow')).not.toBeInTheDocument()
+
+    resolveSlots({
+      status: 200,
+      data: { data: buildCalendar({}) },
+      headers: new Headers(),
+    })
+
+    expect(await screen.findByText('Часовой пояс: Europe/Moscow')).toBeInTheDocument()
+    expect(screen.queryByText('Загрузка календаря…')).not.toBeInTheDocument()
+  })
+
+  it('показывает пустой список Слотов и пустые дни', async () => {
+    const user = userEvent.setup()
+    mockedGetMeetingTypeSlots.mockResolvedValue({
+      status: 200,
+      data: { data: buildCalendar({}) },
+      headers: new Headers(),
+    })
+
+    renderAt('/book')
+    await user.click(await screen.findByRole('button', { name: 'Выбрать «Знакомство»' }))
+
+    expect(await screen.findByText('Нет свободных слотов на выбранные даты')).toBeInTheDocument()
+    expect(screen.getAllByText('Нет свободных слотов')).toHaveLength(14)
+    expect(screen.getByRole('list', { name: 'Дни календаря' }).children).toHaveLength(14)
+  })
+
+  it('показывает ошибку загрузки календаря и повторяет запрос по кнопке', async () => {
+    const user = userEvent.setup()
+    mockedGetMeetingTypeSlots
+      .mockResolvedValueOnce({
+        status: 404,
+        data: {
+          code: 'MEETING_TYPE_NOT_FOUND',
+          message: 'Тип встречи не найден',
+        },
+        headers: new Headers(),
+      })
+      .mockResolvedValueOnce({
+        status: 200,
+        data: {
+          data: buildCalendar({
+            '2026-12-21': [{ start: '2026-12-21T06:00:00Z', end: '2026-12-21T06:30:00Z' }],
+          }),
+        },
+        headers: new Headers(),
+      })
+
+    renderAt('/book')
+    await user.click(await screen.findByRole('button', { name: 'Выбрать «Знакомство»' }))
+
+    expect(await screen.findByText('Не удалось загрузить календарь')).toBeInTheDocument()
+    expect(screen.getByText('Тип встречи не найден')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Повторить' }))
+
+    expect(await screen.findByText('09:00–09:30')).toBeInTheDocument()
+    expect(mockedGetMeetingTypeSlots).toHaveBeenCalledTimes(2)
+    expect(mockedGetMeetingTypeSlots).toHaveBeenNthCalledWith(2, 'intro-call')
   })
 })
 
