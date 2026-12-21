@@ -679,4 +679,109 @@ describe('Создание Бронирования', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Данные Гостя' })).toBeInTheDocument()
     expect(mockedGetMeetingTypeSlots).toHaveBeenCalledTimes(1)
   })
+
+  it('блокирует переходы Stepper, «Другое время» и редактирование формы во время отправки Бронирования', async () => {
+    const user = userEvent.setup()
+    let resolveBooking: (value: Awaited<ReturnType<typeof createBooking>>) => void = () => {}
+    mockedCreateBooking.mockReturnValue(
+      new Promise((resolve) => {
+        resolveBooking = resolve
+      }),
+    )
+
+    await openBookingForm(user)
+    await user.type(screen.getByLabelText('Имя'), 'Анна Петрова')
+    await user.type(screen.getByLabelText('Email'), 'anna.petrova@example.com')
+    await user.click(screen.getByRole('button', { name: 'Забронировать' }))
+
+    expect(screen.getByRole('button', { name: 'Забронировать' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Другое время' })).toBeDisabled()
+    expect(screen.getByLabelText('Имя')).toBeDisabled()
+    expect(screen.getByLabelText('Email')).toBeDisabled()
+
+    await user.click(screen.getByRole('button', { name: /Дата/ }))
+    await user.click(screen.getByRole('button', { name: /Время/ }))
+    await user.click(screen.getByRole('button', { name: 'Другое время' }))
+
+    expect(screen.getByRole('heading', { level: 2, name: 'Данные Гостя' })).toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { level: 2, name: 'Календарь свободных слотов' }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { level: 2, name: 'Доступное время' }),
+    ).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Имя')).toHaveValue('Анна Петрова')
+    expect(screen.getByLabelText('Email')).toHaveValue('anna.petrova@example.com')
+
+    resolveBooking({
+      status: 201,
+      data: {
+        data: {
+          id: '3f1c2b9a-6f4e-4a4e-9d2b-1c2d3e4f5a6b',
+          meetingTypeId: 'intro-call',
+          start: '2026-12-21T06:00:00Z',
+          end: '2026-12-21T06:30:00Z',
+          guest: {
+            name: 'Анна Петрова',
+            email: 'anna.petrova@example.com',
+          },
+          createdAt: '2026-12-20T09:00:05Z',
+        },
+      },
+      headers: new Headers(),
+    })
+
+    expect(await screen.findByText('Бронирование успешно создано')).toBeInTheDocument()
+  })
+
+  it('определяет название Типа встречи в подтверждении по meetingTypeId из ответа сервера', async () => {
+    const user = userEvent.setup()
+    mockedListMeetingTypes.mockResolvedValue({
+      status: 200,
+      data: {
+        data: [
+          {
+            id: 'intro-call',
+            name: 'Знакомство',
+            description: 'Короткий звонок для знакомства',
+            durationMinutes: 30,
+          },
+          {
+            id: 'strategy-session',
+            name: 'Стратегическая сессия',
+            description: 'Глубокая работа над задачами',
+            durationMinutes: 60,
+          },
+        ],
+      },
+      headers: new Headers(),
+    })
+    mockedCreateBooking.mockResolvedValue({
+      status: 201,
+      data: {
+        data: {
+          id: '3f1c2b9a-6f4e-4a4e-9d2b-1c2d3e4f5a6b',
+          meetingTypeId: 'strategy-session',
+          start: '2026-12-21T06:00:00Z',
+          end: '2026-12-21T07:00:00Z',
+          guest: {
+            name: 'Анна Петрова',
+            email: 'anna.petrova@example.com',
+          },
+          createdAt: '2026-12-20T09:00:05Z',
+        },
+      },
+      headers: new Headers(),
+    })
+
+    await openBookingForm(user)
+    expect(screen.getByText('Знакомство')).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Имя'), 'Анна Петрова')
+    await user.type(screen.getByLabelText('Email'), 'anna.petrova@example.com')
+    await user.click(screen.getByRole('button', { name: 'Забронировать' }))
+
+    expect(await screen.findByText('Бронирование успешно создано')).toBeInTheDocument()
+    expect(screen.getByText('Стратегическая сессия')).toBeInTheDocument()
+    expect(screen.queryByText('Знакомство')).not.toBeInTheDocument()
+  })
 })

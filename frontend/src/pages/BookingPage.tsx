@@ -174,6 +174,11 @@ export function BookingPage() {
       ? state.meetingTypes.find((meetingType) => meetingType.id === selectedMeetingTypeId)
       : undefined
 
+  const confirmedMeetingType =
+    state.status === 'success' && createdBooking
+      ? state.meetingTypes.find((meetingType) => meetingType.id === createdBooking.meetingTypeId)
+      : undefined
+
   const selectedDay =
     slotsState.status === 'success' && selectedDate
       ? slotsState.calendar.days.find((day) => day.date === selectedDate)
@@ -192,13 +197,23 @@ export function BookingPage() {
     return selectedSlot !== null
   }
 
+  function isSubmittingLocked() {
+    return submittingRef.current || submitting
+  }
+
   function handleStepClick(step: number) {
+    if (isSubmittingLocked()) {
+      return
+    }
     if (step >= 0 && step <= 3 && canVisitStep(step)) {
       setActiveStep(step as StepIndex)
     }
   }
 
   function selectMeetingType(meetingTypeId: string) {
+    if (isSubmittingLocked()) {
+      return
+    }
     if (meetingTypeId === selectedMeetingTypeId) {
       setActiveStep(1)
       return
@@ -214,6 +229,9 @@ export function BookingPage() {
   }
 
   function selectDate(date: string) {
+    if (isSubmittingLocked()) {
+      return
+    }
     setSelectedDate(date)
     setSelectedSlot(null)
     setActiveStep(2)
@@ -222,6 +240,9 @@ export function BookingPage() {
   }
 
   function selectSlot(date: string, slot: { start: string; end: string }, timeZone: string) {
+    if (isSubmittingLocked()) {
+      return
+    }
     setSelectedSlot({ date, start: slot.start, end: slot.end, timeZone })
     setActiveStep(3)
     setCreatedBooking(null)
@@ -361,7 +382,7 @@ export function BookingPage() {
                       Тип встречи
                     </Text>
                     <Text size="sm" fw={600} ta="right">
-                      {selectedMeetingType?.name ?? createdBooking.meetingTypeId}
+                      {confirmedMeetingType?.name ?? createdBooking.meetingTypeId}
                     </Text>
                   </Group>
                   <Divider />
@@ -434,22 +455,22 @@ export function BookingPage() {
               <Stepper.Step
                 label="Тип встречи"
                 description={isMobile ? undefined : 'Что выбираем'}
-                allowStepSelect={canVisitStep(0)}
+                allowStepSelect={!submitting && canVisitStep(0)}
               />
               <Stepper.Step
                 label="Дата"
                 description={isMobile ? undefined : 'День записи'}
-                allowStepSelect={canVisitStep(1)}
+                allowStepSelect={!submitting && canVisitStep(1)}
               />
               <Stepper.Step
                 label="Время"
                 description={isMobile ? undefined : 'Свободный слот'}
-                allowStepSelect={canVisitStep(2)}
+                allowStepSelect={!submitting && canVisitStep(2)}
               />
               <Stepper.Step
                 label="Гость"
                 description={isMobile ? undefined : 'Контакты'}
-                allowStepSelect={canVisitStep(3)}
+                allowStepSelect={!submitting && canVisitStep(3)}
               />
             </Stepper>
 
@@ -719,6 +740,7 @@ export function BookingPage() {
                           onChange={(event) => setGuestName(event.currentTarget.value)}
                           error={fieldErrors.name}
                           autoComplete="name"
+                          disabled={submitting}
                         />
                         <TextInput
                           label="Email"
@@ -727,6 +749,7 @@ export function BookingPage() {
                           onChange={(event) => setGuestEmail(event.currentTarget.value)}
                           error={fieldErrors.email}
                           autoComplete="email"
+                          disabled={submitting}
                         />
                       </SimpleGrid>
                       {formError && (
@@ -738,7 +761,11 @@ export function BookingPage() {
                         <Button type="submit" loading={submitting} disabled={submitting}>
                           Забронировать
                         </Button>
-                        <Button variant="subtle" onClick={() => setActiveStep(2)}>
+                        <Button
+                          variant="subtle"
+                          disabled={submitting}
+                          onClick={() => setActiveStep(2)}
+                        >
                           Другое время
                         </Button>
                       </Group>
