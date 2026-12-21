@@ -18,9 +18,15 @@ test('Владелец видит предстоящую встречу посл
 
   await guestPage.getByRole('button', { name: 'Выбрать «Планирование»' }).click()
 
+  const day = guestPage
+    .getByRole('list', { name: 'Дни календаря' })
+    .locator('button:not([disabled])')
+    .last()
+  await expect(day).toBeVisible()
+  await day.click()
+
   const firstSlot = guestPage
     .getByRole('list', { name: /^Слоты на / })
-    .first()
     .getByRole('button')
     .first()
   await expect(firstSlot).toBeVisible()

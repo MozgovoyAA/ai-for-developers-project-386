@@ -179,16 +179,24 @@ describe('Календарь свободных Слотов', () => {
 
     expect(mockedGetMeetingTypeSlots).toHaveBeenCalledWith('intro-call')
     expect(await screen.findByText('Часовой пояс: Europe/Moscow')).toBeInTheDocument()
-    expect(screen.getByText('Окно записи: 2026-12-20 — 2027-01-03')).toBeInTheDocument()
+    expect(
+      screen.getByText('Окно записи: 20.12.2026 — 02.01.2027 включительно'),
+    ).toBeInTheDocument()
 
     const dayList = screen.getByRole('list', { name: 'Дни календаря' })
     expect(dayList.children).toHaveLength(14)
-    expect(screen.getByText('2026-12-20')).toBeInTheDocument()
-    expect(screen.getByText('2027-01-02')).toBeInTheDocument()
-    expect(screen.getByText('09:00–09:30')).toBeInTheDocument()
-    expect(screen.getByText('09:15–09:45')).toBeInTheDocument()
-    expect(screen.getByText('17:30–18:00')).toBeInTheDocument()
-    expect(screen.getAllByText('Нет свободных слотов')).toHaveLength(12)
+    expect(within(dayList).getByRole('button', { name: /20\.12\.2026/ })).toBeInTheDocument()
+    expect(within(dayList).getByRole('button', { name: /02\.01\.2027/ })).toBeInTheDocument()
+    expect(within(dayList).getByRole('button', { name: /21\.12\.2026/ })).toBeEnabled()
+    expect(within(dayList).getByRole('button', { name: /20\.12\.2026/ })).toBeDisabled()
+
+    await user.click(within(dayList).getByRole('button', { name: /22\.12\.2026/ }))
+
+    expect(screen.getByRole('heading', { level: 2, name: 'Доступное время' })).toBeInTheDocument()
+    const slotList = screen.getByRole('list', { name: 'Слоты на 22.12.2026' })
+    expect(slotList.children).toHaveLength(2)
+    expect(within(slotList).getByRole('button', { name: '09:15–09:45' })).toBeInTheDocument()
+    expect(within(slotList).getByRole('button', { name: '17:30–18:00' })).toBeInTheDocument()
   })
 
   it('показывает состояние загрузки календаря', async () => {
@@ -228,8 +236,11 @@ describe('Календарь свободных Слотов', () => {
     await user.click(await screen.findByRole('button', { name: 'Выбрать «Знакомство»' }))
 
     expect(await screen.findByText('Нет свободных слотов на выбранные даты')).toBeInTheDocument()
-    expect(screen.getAllByText('Нет свободных слотов')).toHaveLength(14)
-    expect(screen.getByRole('list', { name: 'Дни календаря' }).children).toHaveLength(14)
+    const dayList = screen.getByRole('list', { name: 'Дни календаря' })
+    expect(dayList.children).toHaveLength(14)
+    expect(within(dayList).getAllByRole('button', { name: /нет свободных слотов/ })).toHaveLength(
+      14,
+    )
   })
 
   it('показывает ошибку загрузки календаря и повторяет запрос по кнопке', async () => {
@@ -261,7 +272,7 @@ describe('Календарь свободных Слотов', () => {
 
     await user.click(screen.getByRole('button', { name: 'Повторить' }))
 
-    expect(await screen.findByText('09:00–09:30')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /21\.12\.2026/ })).toBeEnabled()
     expect(mockedGetMeetingTypeSlots).toHaveBeenCalledTimes(2)
     expect(mockedGetMeetingTypeSlots).toHaveBeenNthCalledWith(2, 'intro-call')
   })
@@ -285,7 +296,9 @@ describe('Создание Бронирования', () => {
   async function openBookingForm(user: ReturnType<typeof userEvent.setup>) {
     renderAt('/book')
     await user.click(await screen.findByRole('button', { name: 'Выбрать «Знакомство»' }))
+    await user.click(await screen.findByRole('button', { name: /21\.12\.2026/ }))
     await user.click(await screen.findByRole('button', { name: '09:00–09:30' }))
+    await screen.findByRole('heading', { level: 2, name: 'Данные Гостя' })
   }
 
   it('отправляет форму через SDK, показывает состояние отправки, не дублирует запрос и подтверждает бронирование', async () => {
@@ -335,8 +348,101 @@ describe('Создание Бронирования', () => {
     })
 
     expect(await screen.findByText('Бронирование успешно создано')).toBeInTheDocument()
+    expect(screen.getByText('Знакомство')).toBeInTheDocument()
+    expect(screen.getByText('21.12.2026')).toBeInTheDocument()
+    expect(screen.getByText('09:00–09:30 (Europe/Moscow)')).toBeInTheDocument()
     expect(screen.getByText(/Анна Петрова/)).toBeInTheDocument()
     expect(screen.getByText(/anna\.petrova@example\.com/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '09:00–09:30' })).not.toBeInTheDocument()
+    expect(mockedGetMeetingTypeSlots).toHaveBeenCalledTimes(1)
+  })
+
+  it('после успеха не обновляет календарь до нажатия «Забронировать ещё» и исключает устаревший Слот', async () => {
+    const user = userEvent.setup()
+    mockedGetMeetingTypeSlots
+      .mockResolvedValueOnce({
+        status: 200,
+        data: {
+          data: buildCalendar({
+            '2026-12-21': [{ start: '2026-12-21T06:00:00Z', end: '2026-12-21T06:30:00Z' }],
+          }),
+        },
+        headers: new Headers(),
+      })
+      .mockResolvedValueOnce({
+        status: 200,
+        data: {
+          data: buildCalendar({
+            '2026-12-21': [{ start: '2026-12-21T06:30:00Z', end: '2026-12-21T07:00:00Z' }],
+          }),
+        },
+        headers: new Headers(),
+      })
+    mockedCreateBooking.mockResolvedValue({
+      status: 201,
+      data: {
+        data: {
+          id: '3f1c2b9a-6f4e-4a4e-9d2b-1c2d3e4f5a6b',
+          meetingTypeId: 'intro-call',
+          start: '2026-12-21T06:00:00Z',
+          end: '2026-12-21T06:30:00Z',
+          guest: {
+            name: 'Анна Петрова',
+            email: 'anna.petrova@example.com',
+          },
+          createdAt: '2026-12-20T09:00:05Z',
+        },
+      },
+      headers: new Headers(),
+    })
+
+    await openBookingForm(user)
+    await user.type(screen.getByLabelText('Имя'), 'Анна Петрова')
+    await user.type(screen.getByLabelText('Email'), 'anna.petrova@example.com')
+    await user.click(screen.getByRole('button', { name: 'Забронировать' }))
+    expect(await screen.findByText('Бронирование успешно создано')).toBeInTheDocument()
+    expect(mockedGetMeetingTypeSlots).toHaveBeenCalledTimes(1)
+
+    await user.click(screen.getByRole('button', { name: 'Забронировать ещё' }))
+
+    await waitFor(() => {
+      expect(mockedGetMeetingTypeSlots).toHaveBeenCalledTimes(2)
+    })
+    await user.click(await screen.findByRole('button', { name: /21\.12\.2026/ }))
+    expect(screen.queryByRole('button', { name: '09:00–09:30' })).not.toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: '09:30–10:00' })).toBeInTheDocument()
+  })
+
+  it('позволяет вернуться на предыдущие шаги Stepper с сохранением введённых данных', async () => {
+    const user = userEvent.setup()
+    await openBookingForm(user)
+    await user.type(screen.getByLabelText('Имя'), 'Анна Петрова')
+    await user.type(screen.getByLabelText('Email'), 'anna.petrova@example.com')
+
+    await user.click(screen.getByRole('button', { name: /Дата/ }))
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Календарь свободных слотов' }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /21\.12\.2026/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+
+    await user.click(screen.getByRole('button', { name: /Время/ }))
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Доступное время' }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '09:00–09:30' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+
+    await user.click(screen.getByRole('button', { name: /Гость/ }))
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Данные Гостя' }),
+    ).toBeInTheDocument()
+    expect(screen.getByLabelText('Имя')).toHaveValue('Анна Петрова')
+    expect(screen.getByLabelText('Email')).toHaveValue('anna.petrova@example.com')
   })
 
   it('проверяет имя и email на фронтенде и не отправляет запрос при ошибках', async () => {

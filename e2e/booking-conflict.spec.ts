@@ -3,8 +3,14 @@ import { expect, test, type Page } from '@playwright/test'
 const meetingTypeId = 'conflict-call'
 const meetingTypeName = 'Конфликтная встреча'
 
-function lastDaySlots(page: Page) {
-  return page.getByRole('list', { name: /^Слоты на / }).last()
+async function selectLastAvailableDay(page: Page) {
+  const dayList = page.getByRole('list', { name: 'Дни календаря' })
+  const lastDay = dayList.locator('button:not([disabled])').last()
+  await expect(lastDay).toBeVisible()
+  const dayLabel = (await lastDay.getAttribute('aria-label')) ?? ''
+  const dayDate = dayLabel.split(',')[0]
+  await lastDay.click()
+  return dayDate
 }
 
 test('конфликт Бронирования: второй контекст получает 409 SLOT_CONFLICT и обновляет календарь только после закрытия диалога', async ({
@@ -46,20 +52,24 @@ test('конфликт Бронирования: второй контекст �
     await expect(secondPage.getByText('Часовой пояс: Europe/Moscow')).toBeVisible()
     expect(calendarRequests).toHaveLength(1)
 
-    const secondDayList = lastDaySlots(secondPage)
-    const secondSlot = secondDayList.getByRole('button').first()
-    const slotLabel = (await secondSlot.innerText()).trim()
-    const dayListLabel = await secondDayList.getAttribute('aria-label')
-    expect(dayListLabel).toBeTruthy()
+    const dayDate = await selectLastAvailableDay(secondPage)
+    await selectLastAvailableDay(firstPage)
 
-    await lastDaySlots(firstPage).getByRole('button', { name: slotLabel }).click()
+    const secondSlotList = secondPage.getByRole('list', { name: `Слоты на ${dayDate}` })
+    const secondSlot = secondSlotList.getByRole('button').first()
+    const slotLabel = (await secondSlot.innerText()).trim()
+
+    await firstPage
+      .getByRole('list', { name: `Слоты на ${dayDate}` })
+      .getByRole('button', { name: slotLabel })
+      .click()
     await firstPage.getByLabel('Имя').fill('Иван Иванов')
     await firstPage.getByLabel('Email').fill('ivan.ivanov@example.com')
     await firstPage.getByRole('button', { name: 'Забронировать' }).click()
     await expect(firstPage.getByText('Бронирование успешно создано')).toBeVisible()
 
     await secondPage
-      .getByRole('list', { name: dayListLabel! })
+      .getByRole('list', { name: `Слоты на ${dayDate}` })
       .getByRole('button', { name: slotLabel })
       .click()
     await expect(secondPage.getByRole('heading', { level: 2, name: 'Данные Гостя' })).toBeVisible()
@@ -77,10 +87,11 @@ test('конфликт Бронирования: второй контекст �
     await expect(
       secondPage.getByRole('heading', { level: 2, name: 'Данные Гостя' }),
     ).not.toBeVisible()
+    const secondSlotListAfterConflict = secondPage.getByRole('list', {
+      name: `Слоты на ${dayDate}`,
+    })
     await expect(
-      secondPage
-        .getByRole('list', { name: dayListLabel! })
-        .getByRole('button', { name: slotLabel }),
+      secondSlotListAfterConflict.getByRole('button', { name: slotLabel }),
     ).toHaveAttribute('aria-pressed', 'false')
 
     expect(calendarRequests).toHaveLength(1)
@@ -94,11 +105,15 @@ test('конфликт Бронирования: второй контекст �
     await expect(dialog).toBeHidden()
     await expect(
       secondPage
-        .getByRole('list', { name: dayListLabel! })
+        .getByRole('list', { name: `Слоты на ${dayDate}` })
         .getByRole('button', { name: slotLabel }),
     ).toHaveCount(0)
 
-    await secondPage.getByRole('list', { name: dayListLabel! }).getByRole('button').first().click()
+    await secondPage
+      .getByRole('list', { name: `Слоты на ${dayDate}` })
+      .getByRole('button')
+      .first()
+      .click()
     await expect(secondPage.getByRole('heading', { level: 2, name: 'Данные Гостя' })).toBeVisible()
     await expect(secondPage.getByLabel('Имя')).toHaveValue('  Анна Петрова  ')
     await expect(secondPage.getByLabel('Email')).toHaveValue('  anna.petrova@example.com  ')

@@ -75,7 +75,7 @@ describe('Страница записи', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Запись на звонок' })).toBeInTheDocument()
     expect(await screen.findByText('Пока нет доступных типов встреч')).toBeInTheDocument()
 
-    const homeLink = screen.getByRole('link', { name: 'На главную' })
+    const homeLink = screen.getByRole('link', { name: 'Главная' })
     expect(homeLink).toHaveAttribute('href', '/')
 
     await user.click(homeLink)

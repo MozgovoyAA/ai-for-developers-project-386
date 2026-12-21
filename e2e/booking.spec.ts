@@ -18,12 +18,21 @@ test('Гость выбирает Слот, вводит имя и email и ви
 
   await guestPage.getByRole('button', { name: 'Выбрать «Консультация»' }).click()
 
+  const day = guestPage
+    .getByRole('list', { name: 'Дни календаря' })
+    .locator('button:not([disabled])')
+    .last()
+  await expect(day).toBeVisible()
+  const dayLabel = (await day.getAttribute('aria-label')) ?? ''
+  const dayDate = dayLabel.split(',')[0]
+  await day.click()
+
   const firstSlot = guestPage
     .getByRole('list', { name: /^Слоты на / })
-    .first()
     .getByRole('button')
     .first()
   await expect(firstSlot).toBeVisible()
+  const slotLabel = (await firstSlot.innerText()).trim()
   await firstSlot.click()
 
   await expect(guestPage.getByRole('heading', { level: 2, name: 'Данные Гостя' })).toBeVisible()
@@ -32,8 +41,21 @@ test('Гость выбирает Слот, вводит имя и email и ви
   await guestPage.getByRole('button', { name: 'Забронировать' }).click()
 
   await expect(guestPage.getByText('Бронирование успешно создано')).toBeVisible()
+  await expect(guestPage.getByText('Консультация')).toBeVisible()
+  await expect(guestPage.getByText(dayDate)).toBeVisible()
+  await expect(guestPage.getByText(`${slotLabel} (Europe/Moscow)`)).toBeVisible()
   await expect(guestPage.getByText(/Анна Петрова/)).toBeVisible()
   await expect(guestPage.getByText(/anna\.petrova@example\.com/)).toBeVisible()
+
+  await guestPage.getByRole('button', { name: 'Забронировать ещё' }).click()
+  await expect(guestPage.getByRole('list', { name: 'Дни календаря' })).toBeVisible()
+  await guestPage
+    .getByRole('list', { name: 'Дни календаря' })
+    .getByRole('button', { name: new RegExp(dayDate) })
+    .click()
+  await expect(
+    guestPage.getByRole('list', { name: /^Слоты на / }).getByRole('button', { name: slotLabel }),
+  ).toHaveCount(0)
 
   await guestPage.close()
 })
